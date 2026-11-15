@@ -96,16 +96,13 @@ export const MainLayout: React.FC = () => {
         )}
       >
         {/* Brand Header */}
-        <div className="flex h-18 items-center justify-between border-b border-slate-800/80 px-6">
+        <div className="flex h-16 items-center justify-between border-b border-slate-800/80 px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/30 ring-1 ring-white/20">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
               <Building2 className="h-5 w-5" />
             </div>
             <div>
-              <div className="flex items-center gap-1.5">
-                <h1 className="text-base font-bold tracking-tight text-white">BlueMoon</h1>
-                <span className="flex h-2 w-2 rounded-full bg-emerald-400 ring-4 ring-emerald-400/20" />
-              </div>
+              <h1 className="text-sm font-bold tracking-tight text-white">BlueMoon</h1>
               <p className="text-xs text-slate-400">QL Thu Phí &amp; Cư Dân</p>
             </div>
           </div>
@@ -124,7 +121,7 @@ export const MainLayout: React.FC = () => {
         <nav className="flex-1 space-y-5 overflow-y-auto px-4 py-5 dark-scroll">
           {groupedRoutes.map((group) => (
             <div key={group.category} className="space-y-1">
-              <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 {group.category}
               </p>
               <div className="space-y-0.5 pt-1">
@@ -137,9 +134,9 @@ export const MainLayout: React.FC = () => {
                       onClick={() => setMobileMenuOpen(false)}
                       className={({ isActive }) =>
                         cn(
-                          'group relative flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
+                          'group flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                           isActive
-                            ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
+                            ? 'bg-blue-600 text-white'
                             : 'text-slate-300 hover:bg-slate-800/80 hover:text-white',
                         )
                       }
@@ -149,7 +146,7 @@ export const MainLayout: React.FC = () => {
                           <div className="flex items-center gap-3 truncate">
                             <Icon
                               className={cn(
-                                'h-4 w-4 shrink-0 transition-transform group-hover:scale-110',
+                                'h-4 w-4 shrink-0',
                                 isActive ? 'text-white' : 'text-slate-400 group-hover:text-white',
                               )}
                             />
@@ -159,7 +156,7 @@ export const MainLayout: React.FC = () => {
                           {item.badge && (
                             <span
                               className={cn(
-                                'shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase',
+                                'shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium tracking-wide',
                                 isActive
                                   ? 'bg-blue-700/80 text-blue-100'
                                   : 'bg-slate-800 text-slate-400 border border-slate-700',
@@ -182,9 +179,8 @@ export const MainLayout: React.FC = () => {
         {user && (
           <div className="border-t border-slate-800/80 p-4 bg-slate-900/60">
             <div className="flex items-center gap-3">
-              <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-slate-800 to-slate-700 text-sm font-bold text-blue-400 ring-1 ring-white/10">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-sm font-bold text-slate-200">
                 {initials}
-                <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-emerald-500" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-white">{user.fullName}</p>

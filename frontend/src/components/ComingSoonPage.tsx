@@ -15,13 +15,10 @@ export const ComingSoonPage: React.FC<ComingSoonPageProps> = ({
 }) => {
   return (
     <div className="mx-auto max-w-4xl py-6">
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-8 shadow-sm transition sm:p-12">
-        {/* Decorative corner accent */}
-        <div className="absolute top-0 right-0 -mr-16 -mt-16 h-48 w-48 rounded-full bg-gradient-to-br from-blue-100 to-indigo-100 opacity-60 blur-2xl" />
-
+      <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-8 shadow-xs transition sm:p-12">
         <div className="relative z-10 flex flex-col items-center text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 shadow-inner ring-8 ring-blue-50/50">
-            <Layers className="h-8 w-8" />
+          <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+            <Layers className="h-7 w-7" />
           </div>
 
           <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/70 px-3 py-1 text-xs font-semibold text-blue-700">
@@ -38,7 +35,7 @@ export const ComingSoonPage: React.FC<ComingSoonPageProps> = ({
 
           {/* Planned user stories */}
           {features.length > 0 && (
-            <div className="mt-8 w-full max-w-lg rounded-xl border border-slate-100 bg-slate-50/70 p-4 text-left">
+            <div className="mt-8 w-full max-w-lg rounded-lg border border-slate-200 bg-slate-50/60 p-4 text-left">
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-600">
                 Chức năng trong phạm vi (v1.0):
               </p>
@@ -57,7 +54,7 @@ export const ComingSoonPage: React.FC<ComingSoonPageProps> = ({
           <div className="mt-8 flex items-center justify-center">
             <Link
               to="/dashboard"
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-500 hover:shadow"
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>Quay lại Tổng quan</span>

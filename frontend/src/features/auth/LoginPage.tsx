@@ -109,7 +109,7 @@ export const LoginPage: React.FC = () => {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="ví dụ: admin"
-              className="w-full rounded-xl border border-slate-700 bg-slate-900/90 py-2.5 pr-3 pl-10 text-sm text-white placeholder-slate-500 transition-all focus:border-blue-500 focus:bg-slate-900 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2.5 pr-3 pl-10 text-sm text-white placeholder-slate-500 transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
             />
           </div>
         </div>
@@ -135,7 +135,7 @@ export const LoginPage: React.FC = () => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-xl border border-slate-700 bg-slate-900/90 py-2.5 pr-10 pl-10 text-sm text-white placeholder-slate-500 transition-all focus:border-blue-500 focus:bg-slate-900 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2.5 pr-10 pl-10 text-sm text-white placeholder-slate-500 transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
             />
             <button
               type="button"
@@ -152,7 +152,7 @@ export const LoginPage: React.FC = () => {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="group relative mt-2 flex w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 transition duration-200 hover:from-blue-500 hover:to-indigo-500 focus:ring-2 focus:ring-blue-500/50 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-500 focus:ring-2 focus:ring-blue-500/50 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting ? (
             <div className="flex items-center gap-2">
@@ -161,8 +161,8 @@ export const LoginPage: React.FC = () => {
             </div>
           ) : (
             <>
-              <span>Đăng nhập hệ thống</span>
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+              <span>Đăng nhập</span>
+              <ArrowRight className="h-4 w-4" />
             </>
           )}
         </button>

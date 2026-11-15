@@ -129,7 +129,7 @@ export const ForceChangePasswordPage: React.FC = () => {
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               placeholder="Nhập mật khẩu hiện tại"
-              className="w-full rounded-xl border border-slate-700 bg-slate-900/90 py-2.5 pr-10 pl-3.5 text-sm text-white placeholder-slate-500 transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2.5 pr-10 pl-3.5 text-sm text-white placeholder-slate-500 transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
             />
             <button
               type="button"
@@ -156,7 +156,7 @@ export const ForceChangePasswordPage: React.FC = () => {
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Tối thiểu 8 ký tự, có chữ và số"
-              className="w-full rounded-xl border border-slate-700 bg-slate-900/90 py-2.5 pr-10 pl-3.5 text-sm text-white placeholder-slate-500 transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2.5 pr-10 pl-3.5 text-sm text-white placeholder-slate-500 transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
             />
             <button
               type="button"
@@ -183,7 +183,7 @@ export const ForceChangePasswordPage: React.FC = () => {
               value={confirmNewPassword}
               onChange={(e) => setConfirmNewPassword(e.target.value)}
               placeholder="Nhập lại mật khẩu mới"
-              className="w-full rounded-xl border border-slate-700 bg-slate-900/90 py-2.5 pr-10 pl-3.5 text-sm text-white placeholder-slate-500 transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2.5 pr-10 pl-3.5 text-sm text-white placeholder-slate-500 transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
             />
             <button
               type="button"
@@ -198,7 +198,7 @@ export const ForceChangePasswordPage: React.FC = () => {
         </div>
 
         {/* Password Strength Checklist Indicator */}
-        <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 text-xs">
+        <div className="rounded-lg border border-slate-800 bg-slate-950 p-3.5 text-xs">
           <p className="font-semibold text-slate-300">Quy tắc bảo mật mật khẩu:</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <div className={`flex items-center gap-1.5 transition-colors ${hasMinLength ? 'text-emerald-400 font-medium' : 'text-slate-500'}`}>
@@ -223,7 +223,7 @@ export const ForceChangePasswordPage: React.FC = () => {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="group mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 transition hover:from-blue-500 hover:to-indigo-500 focus:ring-2 focus:ring-blue-500/50 focus:outline-none disabled:opacity-60"
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-500 focus:ring-2 focus:ring-blue-500/50 focus:outline-none disabled:opacity-60"
         >
           {isSubmitting ? (
             <div className="flex items-center gap-2">
@@ -234,7 +234,7 @@ export const ForceChangePasswordPage: React.FC = () => {
             <>
               <KeyRound className="h-4 w-4" />
               <span>Lưu mật khẩu &amp; Tiếp tục</span>
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+              <ArrowRight className="h-4 w-4" />
             </>
           )}
         </button>
