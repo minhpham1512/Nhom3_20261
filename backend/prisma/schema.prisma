@@ -34,6 +34,7 @@ model TaiKhoan {
   email              String?            @db.VarChar(100)
   vaiTroId           Int                @map("vai_tro_id")
   trangThai          String             @default("ACTIVE") @map("trang_thai") @db.VarChar(20)
+  buocDoiMatKhau     Boolean            @default(false) @map("buoc_doi_mat_khau")
   soLanSaiMatKhau    Int                @default(0) @map("so_lan_sai_mat_khau")
   khoaDenThoiGian    DateTime?          @map("khoa_den_thoi_gian") @db.Timestamptz(6)
   ngayTao            DateTime           @default(now()) @map("ngay_tao") @db.Timestamptz(6)
@@ -41,9 +42,22 @@ model TaiKhoan {
   nhatKyThaoTac      NhatKyThaoTac[]
   phieuThuDaThu      PhieuThu[]
   donGiaDaTao        LichSuDonGia[]
+  phienDangNhap      PhienDangNhap[]
   vaiTro             VaiTro             @relation(fields: [vaiTroId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@map("tai_khoan")
+}
+
+model PhienDangNhap {
+  id         String   @id @db.VarChar(128)
+  taiKhoanId Int      @map("tai_khoan_id")
+  hetHanLuc  DateTime @map("het_han_luc") @db.Timestamptz(6)
+  ngayTao    DateTime @default(now()) @map("ngay_tao") @db.Timestamptz(6)
+  taiKhoan   TaiKhoan @relation(fields: [taiKhoanId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([taiKhoanId], map: "idx_phien_dang_nhap_tai_khoan")
+  @@index([hetHanLuc], map: "idx_phien_dang_nhap_het_han")
+  @@map("phien_dang_nhap")
 }
 
 model NhatKyThaoTac {
@@ -51,11 +65,13 @@ model NhatKyThaoTac {
   taiKhoanId Int?      @map("tai_khoan_id")
   hanhDong   String    @map("hanh_dong") @db.VarChar(100)
   tenBang    String    @map("ten_bang") @db.VarChar(50)
+  banGhiId   Int?      @map("ban_ghi_id")
   duLieuCu   Json?     @map("du_lieu_cu")
   duLieuMoi  Json?     @map("du_lieu_moi")
   thoiGian   DateTime  @default(now()) @map("thoi_gian") @db.Timestamptz(6)
   taiKhoan   TaiKhoan? @relation(fields: [taiKhoanId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
+  @@index([thoiGian(sort: Desc)], map: "idx_nhat_ky_thoi_gian")
   @@map("nhat_ky_thao_tac")
 }
 

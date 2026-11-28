@@ -1,17 +1,48 @@
 import express from "express";
 import { authenticate } from "./middleware/auth.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.js";
-import { feesRouter } from "./modules/fees/fees.routes.js";
+import { auditLogsRouter } from "./modules/audit-logs/audit-logs.routes.js";
+import { authRouter } from "./modules/auth/auth.routes.js";
+import { meRouter } from "./modules/auth/me.routes.js";
 import { campaignsRouter } from "./modules/campaigns/campaigns.routes.js";
+import { feesRouter } from "./modules/fees/fees.routes.js";
+import { usersRouter } from "./modules/users/users.routes.js";
 
 export const app = express();
+
+const allowedOrigin = process.env.FRONTEND_ORIGIN ?? "http://localhost:5173";
+
+// CORS chỉ cho phép đúng origin của frontend kèm credentials (doc/swagger.yaml)
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin === allowedOrigin) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type,X-Dev-Role,X-Dev-User-Id");
+    res.setHeader("Vary", "Origin");
+  }
+  if (req.method === "OPTIONS") {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
+
 app.use(express.json());
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+// /api/auth/login công khai; /api/auth/logout gắn authenticate riêng trong authRouter
+app.use("/api/auth", authRouter);
+
+// Các route bên dưới đều bắt buộc xác thực phiên (cookie bluemoon.sid)
 app.use("/api", authenticate);
+app.use("/api/me", meRouter);
+app.use("/api/users", usersRouter);
+app.use("/api/audit-logs", auditLogsRouter);
 app.use("/api/fees", feesRouter);
 app.use("/api/contribution-campaigns", campaignsRouter);
 
