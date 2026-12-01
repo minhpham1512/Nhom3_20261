@@ -1,244 +1,231 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Check, Eye, EyeOff, Lock, LockKeyhole } from 'lucide-react'
+import type { ChangePasswordRequest } from '@shared'
 import { api } from '../../lib/client'
 import { getApiErrorBody, hasFieldErrors } from '../../lib/errors'
-import { useAuth } from './AuthContext'
-import { KeyRound, AlertCircle, CheckCircle2, Eye, EyeOff, ShieldAlert, ArrowRight } from 'lucide-react'
-import type { ChangePasswordRequest } from '@shared'
-
-type PasswordField = keyof ChangePasswordRequest
-type FieldErrors = Partial<Record<PasswordField, string>>
-
-const PASSWORD_FIELDS: readonly PasswordField[] = ['currentPassword', 'newPassword', 'confirmNewPassword']
-
-const isPasswordField = (field: string): field is PasswordField =>
-  (PASSWORD_FIELDS as readonly string[]).includes(field)
-
-/** Theo ChangePasswordRequest trong swagger: tối thiểu 8 ký tự, có cả chữ và số. */
-function validateNewPassword(password: string): string | null {
-  if (password.length < 8) return 'Mật khẩu mới phải có tối thiểu 8 ký tự.'
-  if (!/\p{L}/u.test(password) || !/\d/.test(password)) {
-    return 'Mật khẩu mới phải có ít nhất một chữ cái và một chữ số.'
-  }
-  return null
-}
-
-const FieldError = ({ message }: { message?: string }) =>
-  message ? <p className="mt-1 text-xs text-red-400">{message}</p> : null
+import { useAuth } from './useAuth'
+import { useBlueMoon } from '../bluemoon/useBlueMoon'
+import { cn } from '../../lib/cn'
 
 export const ForceChangePasswordPage: React.FC = () => {
-  const { user, refreshUser } = useAuth()
+  const { user, isDemoSession, refreshUser, logout, completeDemoPasswordChange } = useAuth()
+  const { flash } = useBlueMoon()
   const navigate = useNavigate()
 
   const [currentPassword, setCurrentPassword] = useState('')
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmNewPassword, setConfirmNewPassword] = useState('')
-
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false)
-  const [showNewPassword, setShowNewPassword] = useState(false)
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
-
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
+  const [pw1, setPw1] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [showPw1, setShowPw1] = useState(false)
+  const [showPw2, setShowPw2] = useState(false)
+  const [pwErr, setPwErr] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Real-time checks
-  const hasMinLength = newPassword.length >= 8
-  const hasLetter = /\p{L}/u.test(newPassword)
-  const hasNumber = /\d/.test(newPassword)
-  const isMatch = Boolean(confirmNewPassword && newPassword === confirmNewPassword)
+  const hasMinLen = pw1.length >= 8
+  const hasLetterAndDigit = /\p{L}/u.test(pw1) && /\d/.test(pw1)
+  const pwMatch = Boolean(pw2) && pw1 === pw2
+
+  const handleBack = async () => {
+    if (user && !user.mustChangePassword) {
+      navigate('/dashboard')
+      return
+    }
+    await logout()
+    navigate('/login', { replace: true })
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setErrorMsg(null)
-    setFieldErrors({})
+    setPwErr(null)
 
-    const clientErrors: FieldErrors = {}
-    const newPasswordError = validateNewPassword(newPassword)
-    if (newPasswordError) clientErrors.newPassword = newPasswordError
-    if (newPassword !== confirmNewPassword) clientErrors.confirmNewPassword = 'Mật khẩu xác nhận không khớp.'
-    if (Object.keys(clientErrors).length > 0) {
-      setFieldErrors(clientErrors)
+    if (!hasMinLen || !hasLetterAndDigit) {
+      setPwErr('Mật khẩu chưa đạt yêu cầu.')
+      return
+    }
+    if (pw1 !== pw2) {
+      setPwErr('Hai mật khẩu chưa khớp.')
+      return
+    }
+
+    if (isDemoSession) {
+      completeDemoPasswordChange()
+      flash('Đã đổi mật khẩu')
+      navigate('/dashboard', { replace: true })
       return
     }
 
     setIsSubmitting(true)
     try {
-      const payload: ChangePasswordRequest = { currentPassword, newPassword, confirmNewPassword }
+      const payload: ChangePasswordRequest = {
+        currentPassword,
+        newPassword: pw1,
+        confirmNewPassword: pw2,
+      }
       await api.put('/me/password', payload)
       await refreshUser()
+      flash('Đã đổi mật khẩu')
       navigate('/dashboard', { replace: true })
     } catch (err) {
       const body = getApiErrorBody(err)
-
-      // Lỗi theo từng trường (VALIDATION_ERROR, INVALID_CURRENT_PASSWORD...): hiện dưới ô tương ứng
-      if (hasFieldErrors(body)) {
-        const serverErrors: FieldErrors = {}
-        const otherMessages: string[] = []
-        for (const { field, message } of body.fields) {
-          if (isPasswordField(field)) serverErrors[field] ??= message
-          else otherMessages.push(message)
-        }
-        if (Object.keys(serverErrors).length > 0) {
-          setFieldErrors(serverErrors)
-          if (otherMessages.length > 0) setErrorMsg(otherMessages.join(' '))
-          return
-        }
-      }
-
-      if (body?.code === 'INVALID_CURRENT_PASSWORD') {
-        setFieldErrors({ currentPassword: 'Mật khẩu hiện tại không chính xác.' })
+      if (hasFieldErrors(body) && body.fields.length > 0) {
+        setPwErr(body.fields.map((f) => f.message).join(' '))
+      } else if (body?.code === 'INVALID_CURRENT_PASSWORD') {
+        setPwErr('Mật khẩu hiện tại không chính xác.')
       } else {
-        setErrorMsg(body?.message || 'Không thể đổi mật khẩu. Vui lòng kiểm tra lại.')
+        setPwErr(body?.message || 'Không thể đổi mật khẩu. Vui lòng kiểm tra lại.')
       }
     } finally {
       setIsSubmitting(false)
     }
   }
 
+  const rules = [
+    { ok: hasMinLen, label: 'Ít nhất 8 ký tự' },
+    { ok: hasLetterAndDigit, label: 'Có cả chữ và số' },
+  ]
+
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="flex items-center gap-2 text-amber-400">
-          <ShieldAlert className="h-6 w-6" />
-          <h2 className="text-xl font-bold text-white">Bắt buộc cập nhật mật khẩu</h2>
-        </div>
-        <p className="mt-2 text-sm leading-relaxed text-slate-300">
-          Xin chào <strong className="text-white">{user?.fullName}</strong>. Để đảm bảo an toàn cho dữ liệu chung cư BlueMoon, bạn vui lòng đổi mật khẩu mới cho lần đầu đăng nhập.
+    <form onSubmit={handleSubmit} className="flex flex-col gap-[28px]">
+      <div className="flex flex-col gap-[12px]">
+        <h1 className="m-0 text-[clamp(30px,3.2vw,40px)] leading-[1.2] font-light tracking-[-0.02em] text-[var(--login-heading)]">
+          Đặt mật khẩu mới
+        </h1>
+        <p className="m-0 text-[15px] leading-[23px] text-[var(--login-sub)]">
+          Bạn đang dùng mật khẩu tạm do quản trị viên cấp. Đặt mật khẩu riêng để tiếp tục.
         </p>
       </div>
 
-      {errorMsg && (
-        <div className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-950/50 p-3.5 text-sm text-red-200">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
-          <span className="flex-1 font-medium">{errorMsg}</span>
-        </div>
+      <div className="flex flex-col overflow-hidden rounded-[10px] bg-[var(--bg-surface)] shadow-[var(--shadow-login-card)]">
+        {!isDemoSession && (
+          <>
+            <label className="flex min-h-[64px] cursor-text items-center gap-[14px] bg-[var(--bg-login-field-1)] px-[18px] py-[10px]">
+              <Lock className="h-[20px] w-[20px] shrink-0 text-[var(--login-muted)]" />
+              <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
+                <span className="text-[12px] text-[var(--login-muted)]">Mật khẩu hiện tại</span>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => {
+                    setCurrentPassword(e.target.value)
+                    setPwErr(null)
+                  }}
+                  placeholder="••••••••"
+                  className="w-full border-0 bg-transparent p-0 text-[15px] text-[var(--login-heading)] outline-none"
+                />
+              </span>
+            </label>
+            <span className="h-[1px] bg-[var(--login-divider)]" />
+          </>
+        )}
+
+        <label className="flex min-h-[64px] cursor-text items-center gap-[14px] bg-[var(--bg-login-field-1)] px-[18px] py-[10px]">
+          <Lock className="h-[20px] w-[20px] shrink-0 text-[var(--login-muted)]" />
+          <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
+            <span className="text-[12px] text-[var(--login-muted)]">Mật khẩu mới</span>
+            <input
+              type={showPw1 ? 'text' : 'password'}
+              autoComplete="new-password"
+              value={pw1}
+              onChange={(e) => {
+                setPw1(e.target.value)
+                setPwErr(null)
+              }}
+              className="w-full border-0 bg-transparent p-0 text-[15px] text-[var(--login-heading)] outline-none"
+            />
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowPw1((prev) => !prev)}
+            aria-label={showPw1 ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'}
+            className="flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent text-[var(--login-muted)] hover:text-[var(--login-heading)]"
+            tabIndex={-1}
+          >
+            {showPw1 ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </label>
+
+        <span className="h-[1px] bg-[var(--login-divider)]" />
+
+        <label className="flex min-h-[64px] cursor-text items-center gap-[14px] bg-[var(--bg-login-field-2)] px-[18px] py-[10px]">
+          <LockKeyhole className="h-[20px] w-[20px] shrink-0 text-[var(--login-muted)]" />
+          <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
+            <span className="text-[12px] text-[var(--login-muted)]">Nhập lại mật khẩu mới</span>
+            <input
+              type={showPw2 ? 'text' : 'password'}
+              autoComplete="new-password"
+              value={pw2}
+              onChange={(e) => {
+                setPw2(e.target.value)
+                setPwErr(null)
+              }}
+              className="w-full border-0 bg-transparent p-0 text-[15px] text-[var(--login-heading)] outline-none"
+            />
+          </span>
+          {pwMatch && (
+            <span className="flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-full bg-[#3CC48F]">
+              <Check className="h-[12px] w-[12px] stroke-[2.8] text-white" />
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowPw2((prev) => !prev)}
+            aria-label={showPw2 ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'}
+            className="flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent text-[var(--login-muted)] hover:text-[var(--login-heading)]"
+            tabIndex={-1}
+          >
+            {showPw2 ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </label>
+      </div>
+
+      <div className="-mt-2 flex flex-col gap-[6px]">
+        {rules.map((r) => (
+          <span
+            key={r.label}
+            className={cn(
+              'flex items-center gap-[8px] text-[13px]',
+              r.ok ? 'text-[#15803D] dark:text-[#71DDB1]' : 'text-[var(--login-sub)]',
+            )}
+            style={r.ok ? { color: 'var(--success-text)' } : undefined}
+          >
+            <span
+              className={cn(
+                'flex h-[16px] w-[16px] items-center justify-center rounded-full text-[10px] font-bold text-white',
+                r.ok ? 'bg-[#3CC48F]' : 'bg-[#CBD5E1]',
+              )}
+            >
+              {r.ok ? '✓' : ''}
+            </span>
+            {r.label}
+          </span>
+        ))}
+      </div>
+
+      {pwErr && (
+        <p role="alert" className="-mt-3 m-0 text-[13px] font-medium text-[var(--danger-text)]">
+          {pwErr}
+        </p>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Mật khẩu hiện tại */}
-        <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Mật khẩu hiện tại (khởi tạo)
-          </label>
-          <div className="relative mt-1.5">
-            <input
-              type={showCurrentPassword ? 'text' : 'password'}
-              autoComplete="current-password"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Nhập mật khẩu hiện tại"
-              className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2.5 pr-10 pl-3.5 text-sm text-white placeholder-slate-500 transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-              className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 hover:text-slate-200"
-              tabIndex={-1}
-            >
-              {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-          <FieldError message={fieldErrors.currentPassword} />
-        </div>
-
-        {/* Mật khẩu mới */}
-        <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Mật khẩu mới
-          </label>
-          <div className="relative mt-1.5">
-            <input
-              type={showNewPassword ? 'text' : 'password'}
-              autoComplete="new-password"
-              required
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Tối thiểu 8 ký tự, có chữ và số"
-              className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2.5 pr-10 pl-3.5 text-sm text-white placeholder-slate-500 transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setShowNewPassword(!showNewPassword)}
-              className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 hover:text-slate-200"
-              tabIndex={-1}
-            >
-              {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-          <FieldError message={fieldErrors.newPassword} />
-        </div>
-
-        {/* Xác nhận mật khẩu mới */}
-        <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Xác nhận mật khẩu mới
-          </label>
-          <div className="relative mt-1.5">
-            <input
-              type={showConfirmPassword ? 'text' : 'password'}
-              autoComplete="new-password"
-              required
-              value={confirmNewPassword}
-              onChange={(e) => setConfirmNewPassword(e.target.value)}
-              placeholder="Nhập lại mật khẩu mới"
-              className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2.5 pr-10 pl-3.5 text-sm text-white placeholder-slate-500 transition-colors focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-              className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 hover:text-slate-200"
-              tabIndex={-1}
-            >
-              {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-          <FieldError message={fieldErrors.confirmNewPassword} />
-        </div>
-
-        {/* Password Strength Checklist Indicator */}
-        <div className="rounded-lg border border-slate-800 bg-slate-950 p-3.5 text-xs">
-          <p className="font-semibold text-slate-300">Quy tắc bảo mật mật khẩu:</p>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <div className={`flex items-center gap-1.5 transition-colors ${hasMinLength ? 'text-emerald-400 font-medium' : 'text-slate-500'}`}>
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              <span>Tối thiểu 8 ký tự</span>
-            </div>
-            <div className={`flex items-center gap-1.5 transition-colors ${hasLetter ? 'text-emerald-400 font-medium' : 'text-slate-500'}`}>
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              <span>Chứa ít nhất 1 chữ cái</span>
-            </div>
-            <div className={`flex items-center gap-1.5 transition-colors ${hasNumber ? 'text-emerald-400 font-medium' : 'text-slate-500'}`}>
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              <span>Chứa ít nhất 1 chữ số</span>
-            </div>
-            <div className={`flex items-center gap-1.5 transition-colors ${isMatch ? 'text-emerald-400 font-medium' : 'text-slate-500'}`}>
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              <span>Mật khẩu xác nhận khớp</span>
-            </div>
-          </div>
-        </div>
-
+      <div className="flex gap-[14px]">
         <button
           type="submit"
           disabled={isSubmitting}
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-500 focus:ring-2 focus:ring-blue-500/50 focus:outline-none disabled:opacity-60"
+          className="h-[46px] rounded-[10px] border-0 bg-[#1A4EBA] px-[26px] text-[14px] font-semibold text-white shadow-[var(--shadow-login-primary)] transition-[background-color,transform] duration-150 hover:bg-[#0E45B7] active:scale-[0.97] disabled:opacity-60"
         >
-          {isSubmitting ? (
-            <div className="flex items-center gap-2">
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-              <span>Đang lưu mật khẩu mới...</span>
-            </div>
-          ) : (
-            <>
-              <KeyRound className="h-4 w-4" />
-              <span>Lưu mật khẩu &amp; Tiếp tục</span>
-              <ArrowRight className="h-4 w-4" />
-            </>
-          )}
+          {isSubmitting ? 'Đang lưu…' : 'Lưu và tiếp tục'}
         </button>
-      </form>
-    </div>
+
+        <button
+          type="button"
+          onClick={handleBack}
+          className="h-[46px] rounded-[10px] border-0 bg-[var(--bg-surface)] px-[26px] text-[14px] font-semibold text-[var(--login-heading)] shadow-[var(--shadow-login-secondary)] transition-[background-color,transform] duration-150 hover:bg-[var(--bg-page)]"
+        >
+          Quay lại
+        </button>
+      </div>
+    </form>
   )
 }

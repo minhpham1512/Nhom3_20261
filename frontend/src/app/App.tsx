@@ -1,46 +1,62 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { ThemeProvider } from '../features/theme/ThemeProvider'
 import { AuthProvider } from '../features/auth/AuthContext'
+import { BlueMoonProvider } from '../features/bluemoon/BlueMoonContext'
 import { ProtectedRoute } from '../features/auth/ProtectedRoute'
 import { LoginPage } from '../features/auth/LoginPage'
 import { ForceChangePasswordPage } from '../features/auth/ForceChangePasswordPage'
 import { AuthLayout } from '../layouts/AuthLayout'
 import { MainLayout } from '../layouts/MainLayout'
+import { HouseholdDetailPage } from '../features/households/HouseholdDetailPage'
 import { appRoutes } from './routes'
 
 export function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <Routes>
-          {/* Public Auth routes */}
-          <Route element={<AuthLayout />}>
-            <Route path="/login" element={<LoginPage />} />
-          </Route>
+    <ThemeProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <BlueMoonProvider>
+            <Routes>
+              <Route element={<AuthLayout />}>
+                <Route path="/login" element={<LoginPage />} />
+              </Route>
 
-          {/* Forced Password Change route */}
-          <Route element={<ProtectedRoute />}>
-            <Route element={<AuthLayout />}>
-              <Route path="/force-change-password" element={<ForceChangePasswordPage />} />
-            </Route>
-          </Route>
-
-          {/* Protected App routes with MainLayout; quyền theo vai trò lấy từ appRoutes */}
-          <Route element={<ProtectedRoute />}>
-            <Route element={<MainLayout />}>
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              {appRoutes.map((route) => (
-                <Route key={route.path} element={<ProtectedRoute allowedRoles={route.roles} />}>
-                  <Route path={route.path} element={route.element} />
+              <Route element={<ProtectedRoute />}>
+                <Route element={<AuthLayout />}>
+                  <Route path="/force-change-password" element={<ForceChangePasswordPage />} />
                 </Route>
-              ))}
-            </Route>
-          </Route>
+              </Route>
 
-          {/* Fallback */}
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
-      </AuthProvider>
-    </BrowserRouter>
+              <Route element={<ProtectedRoute />}>
+                <Route element={<MainLayout />}>
+                  <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                  <Route path="/billing" element={<Navigate to="/ledger" replace />} />
+                  {appRoutes.map((route) => (
+                    <Route
+                      key={route.path}
+                      element={<ProtectedRoute allowedRoles={route.roles} />}
+                    >
+                      <Route path={route.path} element={route.element} />
+                    </Route>
+                  ))}
+                  <Route
+                    element={
+                      <ProtectedRoute
+                        allowedRoles={['ADMIN', 'KE_TOAN', 'CAN_BO_CU_DAN', 'TRUONG_BQT']}
+                      />
+                    }
+                  >
+                    <Route path="/households/:apartmentCode" element={<HouseholdDetailPage />} />
+                  </Route>
+                </Route>
+              </Route>
+
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+            </Routes>
+          </BlueMoonProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </ThemeProvider>
   )
 }
 

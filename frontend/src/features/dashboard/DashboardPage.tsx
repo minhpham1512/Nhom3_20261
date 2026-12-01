@@ -1,535 +1,783 @@
 import React, { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { useAuth } from '../auth/AuthContext'
+import { useNavigate } from 'react-router-dom'
 import {
-  Building2,
-  Users,
-  AlertTriangle,
-  CheckCircle2,
-  FileText,
-  Search,
-  ChevronRight,
-  BadgeDollarSign,
-  PlusCircle,
-  AlertCircle,
-  ClipboardList,
-  Ban,
+  Banknote,
+  Bell,
+  CalendarClock,
+  CalendarPlus,
+  CircleCheck,
+  Clock,
+  HandHeart,
+  House,
+  Percent,
+  TriangleAlert,
+  Wallet,
 } from 'lucide-react'
-import { appRoutes, canAccess } from '../../app/routes'
+import { useAuth } from '../auth/useAuth'
+import { useBlueMoon } from '../bluemoon/useBlueMoon'
+import { BILLING_MONTHS, ROLE_LABELS } from '../bluemoon/seed'
 import {
-  mockStatistics,
-  mockRecentReceipts,
-  mockResidentOverview,
-  mockTodoTasks,
-  STATS_ROLES,
-} from './dashboard.mock'
+  formatMoney,
+  formatPercent,
+  formatShortTrieu,
+  getInitials,
+  niceCeiling,
+} from '../bluemoon/format'
+import { PageHeader, SegmentedControl, StatusBadge, type KpiTone } from '../../components/BlueMoonUI'
+import { cn } from '../../lib/cn'
 
-function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount)
+type OverviewRole = 'acct' | 'bqt'
+
+interface OverviewKpi {
+  label: string
+  value: string
+  sub: string
+  icon: React.ComponentType<{ className?: string }>
+  tone: KpiTone
+  valueDanger?: boolean
+  valueSuccess?: boolean
+  subTone?: 'danger' | 'success'
 }
 
-function formatDateTime(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    hour: '2-digit',
-    minute: '2-digit',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hourCycle: 'h23',
-  }).formatToParts(date)
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((p) => p.type === type)?.value ?? ''
-  return `${get('hour')}:${get('minute')} ${get('day')}/${get('month')}/${get('year')}`
+const KPI_ICON_CLASSES: Record<KpiTone, string> = {
+  primary: 'bg-[var(--primary-tint)] text-[var(--primary-text)]',
+  success: 'bg-[var(--kpi-success-bg)] text-[var(--kpi-success-ink)]',
+  warning: 'bg-[var(--kpi-warning-bg)] text-[var(--kpi-warning-ink)]',
+  danger: 'bg-[var(--danger-bg)] text-[var(--danger-text)]',
 }
+
+const WEEK_DAYS = [
+  { n: 13, dow: 'T6', dot: 'none', title: '' },
+  { n: 14, dow: 'T7', dot: 'none', title: '' },
+  { n: 15, dow: 'CN', dot: 'due', title: '15/11: hạn nộp kỳ 11' },
+  { n: 16, dow: 'T2', dot: 'none', title: 'Hôm nay', today: true },
+  { n: 17, dow: 'T3', dot: 'none', title: '' },
+  { n: 18, dow: 'T4', dot: 'remind', title: '18/11: nhắc nộp đợt 2' },
+  { n: 19, dow: 'T5', dot: 'none', title: '' },
+] as const
 
 export const DashboardPage: React.FC = () => {
   const { user } = useAuth()
-  const [filterQuery, setFilterQuery] = useState('')
+  const navigate = useNavigate()
+  const {
+    households,
+    totalAreaM2,
+    dueCurrentPeriod,
+    paidCurrentPeriod,
+    countPaidFull,
+    countPartial,
+    countUnpaid,
+    overdueHouseholds,
+    overdueSum,
+    totalDebtAll,
+    overdue3PlusHouseholds,
+    overdue3PlusSum,
+    receiptsTodayCount,
+    priorCollectionRates,
+    octoberCumulative,
+    octoberDaily,
+    octoberFullCounts,
+    currentDailyCollected,
+    currentCumulativeCollected,
+    historySnapshots,
+    campaigns,
+    remindedApartments,
+    remindApartment,
+  } = useBlueMoon()
 
-  // Route definitions for checking button & section access
-  const householdsRoute = appRoutes.find((r) => r.path === '/households')
-  const billingRoute = appRoutes.find((r) => r.path === '/billing')
-  const feesRoute = appRoutes.find((r) => r.path === '/fees')
-  const reportsRoute = appRoutes.find((r) => r.path === '/reports')
-  const debtsRoute = appRoutes.find((r) => r.path === '/debts')
-
-  // Access flags according to user role
-  const canViewStats = Boolean(user?.role && STATS_ROLES.includes(user.role))
-  const canAccessHouseholds = Boolean(householdsRoute && canAccess(householdsRoute, user?.role))
-  const canAccessBilling = Boolean(billingRoute && canAccess(billingRoute, user?.role))
-  const canAccessFees = Boolean(feesRoute && canAccess(feesRoute, user?.role))
-  const canAccessReports = Boolean(reportsRoute && canAccess(reportsRoute, user?.role))
-  const canAccessDebts = Boolean(debtsRoute && canAccess(debtsRoute, user?.role))
-
-  // Filter receipts
-  const filteredReceipts = mockRecentReceipts.filter(
-    (tx) =>
-      (tx.apartmentCode || '').toLowerCase().includes(filterQuery.toLowerCase()) ||
-      (tx.payerName || '').toLowerCase().includes(filterQuery.toLowerCase()) ||
-      tx.receiptNumber.toLowerCase().includes(filterQuery.toLowerCase()),
+  const [roleView, setRoleView] = useState<OverviewRole>(() =>
+    user?.role === 'TRUONG_BQT' ? 'bqt' : 'acct',
   )
 
-  const totals = mockStatistics.totals
-  const byFee = mockStatistics.byFee ?? []
-  const byCampaign = mockStatistics.byCampaign ?? []
+  const isBqt = roleView === 'bqt'
+  const unpaidCount = countPartial + countUnpaid
+  const dayIdx = 15
 
-  // Tỷ lệ cư dân thường trú tính từ số liệu mockResidentOverview
-  const permanentResidentRate =
-    mockResidentOverview.totalResidents > 0
-      ? Math.round(
-          (mockResidentOverview.permanentResidents / mockResidentOverview.totalResidents) * 1000,
-        ) / 10
-      : 0
+  // Dual bar chart (6 periods x 2 mandatory fees)
+  const feeSeries = [
+    { name: 'Phí dịch vụ', unitPrice: 5000 },
+    { name: 'Phí quản lý', unitPrice: 7000 },
+  ].map((f) =>
+    BILLING_MONTHS.map(
+      (_m, mi) =>
+        totalAreaM2 * f.unitPrice -
+        households.reduce(
+          (sum, hh) =>
+            sum +
+            hh.outstandingItems
+              .filter((x) => x.monthIndex === mi && x.feeName === f.name)
+              .reduce((s, x) => s + x.remainAmount, 0),
+          0,
+        ),
+    ),
+  )
 
-  // Tỷ lệ thu tính trực tiếp từ số tiền amountCollected / amountDue (428.5 tr / 506 tr = 84.7%)
-  const collectionRate =
-    totals?.amountDue && totals.amountDue > 0
-      ? Math.round(((totals.amountCollected ?? 0) / totals.amountDue) * 1000) / 10
-      : (totals?.collectionRate ?? 0)
+  const barMax = niceCeiling(Math.max(...feeSeries[0], ...feeSeries[1]))
+  const barTicks = [formatShortTrieu(barMax), formatShortTrieu(barMax / 2), '0']
+  const barGroups = BILLING_MONTHS.map((m, mi) => ({
+    label: `${m}/26`,
+    isCurrent: mi === 5,
+    heightA: `${(feeSeries[0][mi] / barMax) * 100}%`,
+    heightB: `${(feeSeries[1][mi] / barMax) * 100}%`,
+    title: `Kỳ ${m}/2026 · Dịch vụ ${formatShortTrieu(feeSeries[0][mi])} · Quản lý ${formatShortTrieu(feeSeries[1][mi])}`,
+  }))
+
+  // Donut chart
+  const due6 = dueCurrentPeriod * 6
+  const collected6 = due6 - totalDebtAll
+  const donutRatio = isBqt ? collected6 / due6 : paidCurrentPeriod / dueCurrentPeriod
+  const donutPct = `${Math.round(donutRatio * 100)}%`
+  const donutDash = `${(donutRatio * 301.59).toFixed(1)} 301.59`
+
+  // KPIs
+  const cumDeltaPct = ((currentCumulativeCollected[dayIdx] / (octoberCumulative[dayIdx] || 1) - 1) * 100)
+  const fullDiff = countPaidFull - octoberFullCounts[dayIdx]
+  const overdueDeltaPct = Math.round((overdueSum / (historySnapshots[3].sum || 1) - 1) * 100)
+
+  const kpis: OverviewKpi[] = isBqt
+    ? [
+        {
+          label: 'Nợ quá hạn',
+          value: formatShortTrieu(overdueSum),
+          sub: `${overdueDeltaPct >= 0 ? '+' : ''}${overdueDeltaPct}% so với đầu kỳ 10`,
+          icon: TriangleAlert,
+          tone: 'primary',
+          valueDanger: true,
+          subTone: 'danger',
+        },
+        {
+          label: 'Căn nợ quá hạn',
+          value: `${overdueHouseholds.length}/96`,
+          sub: `đầu kỳ 10: ${historySnapshots[3].count} căn`,
+          icon: House,
+          tone: 'success',
+          valueDanger: true,
+          subTone: 'danger',
+        },
+        {
+          label: 'Nợ từ 3 kỳ',
+          value: formatShortTrieu(overdue3PlusSum),
+          sub: `${overdue3PlusHouseholds.length} căn · cần xử lý`,
+          icon: Clock,
+          tone: 'warning',
+          valueDanger: true,
+          subTone: 'danger',
+        },
+        {
+          label: 'Tỷ lệ thu kỳ 10',
+          value: formatPercent(priorCollectionRates[4]),
+          sub: `kỳ 09: ${formatPercent(priorCollectionRates[3])}`,
+          icon: Percent,
+          tone: 'danger',
+          valueSuccess: true,
+          subTone: 'success',
+        },
+      ]
+    : [
+        {
+          label: 'Đã thu kỳ 11',
+          value: formatShortTrieu(paidCurrentPeriod),
+          sub: `${Math.round((paidCurrentPeriod / dueCurrentPeriod) * 100)}% của ${formatShortTrieu(dueCurrentPeriod)} · ${cumDeltaPct >= 0 ? '+' : ''}${cumDeltaPct.toFixed(1).replace('.', ',')}% vs kỳ 10`,
+          icon: Wallet,
+          tone: 'primary',
+        },
+        {
+          label: 'Thu hôm nay',
+          value: formatShortTrieu(currentDailyCollected[dayIdx]),
+          sub: `${receiptsTodayCount} phiếu · kỳ 10: ${formatShortTrieu(octoberDaily[dayIdx])}`,
+          icon: Banknote,
+          tone: 'success',
+        },
+        {
+          label: 'Căn chưa nộp đủ',
+          value: String(unpaidCount),
+          sub: `${countUnpaid} chưa nộp · ${countPartial} nộp thiếu`,
+          icon: House,
+          tone: 'warning',
+        },
+        {
+          label: 'Căn nộp đủ',
+          value: `${countPaidFull}/96`,
+          sub: `${fullDiff >= 0 ? '+' : ''}${fullDiff} căn so với kỳ 10`,
+          icon: CircleCheck,
+          tone: 'danger',
+          subTone: 'success',
+        },
+      ]
+
+  const remindRows = households
+    .filter((h) => h.k11ComputedStatus !== 'D')
+    .sort((a, b) => b.currentPeriodRemain - a.currentPeriodRemain)
+    .slice(0, 6)
+
+  const bqtRows = overdueHouseholds
+    .slice()
+    .sort((a, b) => b.overduePeriodCount - a.overduePeriodCount || b.overdueRemain - a.overdueRemain)
+    .slice(0, 6)
+
+  const profileStats = isBqt
+    ? [
+        { value: String(overdueHouseholds.length), label: 'Căn nợ quá hạn' },
+        { value: String(overdue3PlusHouseholds.length), label: 'Nợ từ 3 kỳ' },
+        { value: formatPercent(priorCollectionRates[4]), label: 'Tỷ lệ kỳ 10' },
+      ]
+    : [
+        { value: String(receiptsTodayCount), label: 'Phiếu hôm nay' },
+        { value: String(unpaidCount), label: 'Căn cần nhắc' },
+        { value: String(Object.keys(remindedApartments).length), label: 'Đã nhắc' },
+      ]
+
+  const displayName = user?.fullName || 'Quản trị viên'
+  const roleSubtitle = `${isBqt ? 'Ban quản trị' : user ? ROLE_LABELS[user.role] : 'Kế toán'} · BQT BlueMoon`
+
+  const upcomingCards = [
+    isBqt
+      ? {
+          icon: TriangleAlert,
+          title: 'Xử lý nợ từ 3 kỳ',
+          sub: `${overdue3PlusHouseholds.length} căn · ${formatShortTrieu(overdue3PlusSum)}`,
+          tintClass: 'bg-[var(--danger-bg)] text-[var(--danger-text)]',
+          onClick: () => navigate('/debts?filter=old'),
+        }
+      : {
+          icon: Bell,
+          title: 'Nhắc nộp phí đợt 2',
+          sub: `${unpaidCount} căn · 18/11`,
+          tintClass: 'bg-[var(--primary-tint)] text-[var(--primary-text)]',
+          onClick: () => navigate('/ledger?filter=unpaid'),
+        },
+    {
+      icon: HandHeart,
+      title: campaigns[0].name,
+      sub: `Kết thúc ${campaigns[0].toDate.slice(0, 5)} · ${campaigns[0].participatingCount}/96 căn`,
+      tintClass: 'bg-[var(--kpi-success-bg)] text-[var(--kpi-success-ink)]',
+      onClick: () => navigate('/campaigns'),
+    },
+    {
+      icon: CalendarPlus,
+      title: 'Sinh phí kỳ 12/2026',
+      sub: '01/12 · tự động cho 96 căn',
+      tintClass: 'bg-[var(--kpi-warning-bg)] text-[var(--kpi-warning-ink)]',
+      onClick: () => navigate('/fees'),
+    },
+    {
+      icon: CalendarClock,
+      title: 'Hạn nộp kỳ 12',
+      sub: '15/12/2026',
+      tintClass: 'bg-[var(--primary-tint)] text-[var(--primary-text)]',
+      onClick: () => navigate('/ledger'),
+    },
+  ]
 
   return (
-    <div className="space-y-6">
-      {/* Dải nhãn: Dữ liệu mẫu — chưa kết nối API */}
-      <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900">
-        <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-        <span>Dữ liệu mẫu — chưa kết nối API</span>
-      </div>
+    <>
+      <PageHeader
+        title="Tổng quan"
+        subtitle="Kỳ 11/2026"
+        rightExtra={
+          <SegmentedControl
+            ariaLabel="Vai trò"
+            variant="role"
+            value={roleView}
+            onChange={setRoleView}
+            options={[
+              { value: 'acct', label: 'Kế toán' },
+              { value: 'bqt', label: 'Ban quản trị' },
+            ]}
+          />
+        }
+      />
 
-      {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-5">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-            Tổng quan quản trị
-          </h1>
-          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-            Xin chào, <span className="font-semibold text-slate-700">{user?.fullName || 'Thành viên BQT'}</span>. Dữ liệu vận hành và thu phí chung cư BlueMoon tháng 11/2026.
-          </p>
-        </div>
-
-        {/* Quick Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2">
-          {canAccessBilling && billingRoute && (
-            <Link
-              to={billingRoute.path}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 focus:ring-2 focus:ring-blue-500/20"
-            >
-              <PlusCircle className="h-4 w-4" />
-              <span>Lập phiếu thu mới</span>
-            </Link>
-          )}
-
-          {canAccessHouseholds && householdsRoute && (
-            <Link
-              to={householdsRoute.path}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
-            >
-              <Users className="h-4 w-4 text-slate-500" />
-              <span>Tra cứu căn hộ</span>
-            </Link>
-          )}
-
-          {canAccessReports && reportsRoute && (
-            <Link
-              to={reportsRoute.path}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
-            >
-              <FileText className="h-4 w-4 text-slate-500" />
-              <span>Báo cáo tháng</span>
-            </Link>
-          )}
-        </div>
-      </div>
-
-      {/* KPI Metrics Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {/* Card 1: Căn hộ & Lấp đầy (Hiện cho ADMIN, TRUONG_BQT, CAN_BO_CU_DAN) */}
-        {canAccessHouseholds && (
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">
-                Căn hộ &amp; Lấp đầy
+      <div className="flex flex-wrap items-start gap-[24px]">
+        {/* Cột chính */}
+        <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-[20px]">
+          {/* Banner */}
+          <section className="bg-banner-hero relative flex min-h-[172px] flex-wrap items-center gap-[20px] overflow-hidden rounded-[10px] px-[28px] py-[24px] text-white">
+            <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-[8px]">
+              <span className="text-[13px] text-[#C9DAF8]">
+                Chào buổi sáng · Thứ Hai 16/11/2026
               </span>
-              <Building2 className="h-4 w-4 text-slate-400" />
-            </div>
-
-            <div className="mt-3">
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                  {mockResidentOverview.occupiedApartments}
-                </span>
-                <span className="text-xs font-medium text-slate-500">
-                  / {mockResidentOverview.totalApartments} căn
-                </span>
-                <span className="ml-auto text-xs font-semibold text-slate-700">
-                  {mockResidentOverview.occupancyRate}%
-                </span>
-              </div>
-
-              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                <div
-                  className="h-full rounded-full bg-slate-800"
-                  style={{ width: `${mockResidentOverview.occupancyRate}%` }}
-                />
-              </div>
-
-              <p className="mt-2.5 text-xs text-slate-500">
-                <strong className="text-slate-700">{mockResidentOverview.vacantApartments} căn trống</strong> • {mockResidentOverview.occupiedApartments} hộ đang ở
+              <h2 className="m-0 text-[24px] leading-[32px] font-semibold text-pretty">
+                {isBqt
+                  ? `Nợ quá hạn ${formatShortTrieu(overdueSum)} ở ${overdueHouseholds.length} căn`
+                  : `Còn ${unpaidCount} căn chưa nộp đủ kỳ 11`}
+              </h2>
+              <p className="m-0 max-w-[440px] text-[14px] leading-[21px] text-[#DCE7FB]">
+                {isBqt
+                  ? `${overdue3PlusHouseholds.length} căn nợ từ 3 kỳ trở lên, tổng ${formatShortTrieu(overdue3PlusSum)}. Nên lên kế hoạch làm việc trực tiếp với các hộ này.`
+                  : `Đã thu ${Math.round((paidCurrentPeriod / dueCurrentPeriod) * 100)}% số phải thu. Hạn nộp đã qua 1 ngày, nên gửi nhắc cho các căn còn thiếu.`}
               </p>
-            </div>
-          </div>
-        )}
-
-        {/* Card 2: Quy mô cư dân (Hiện cho ADMIN, TRUONG_BQT, CAN_BO_CU_DAN) */}
-        {canAccessHouseholds && (
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">
-                Nhân khẩu cư trú
-              </span>
-              <Users className="h-4 w-4 text-slate-400" />
-            </div>
-
-            <div className="mt-3">
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                  {new Intl.NumberFormat('vi-VN').format(mockResidentOverview.totalResidents)}
-                </span>
-                <span className="text-xs font-medium text-slate-500">cư dân</span>
-                <span className="ml-auto text-xs font-semibold text-emerald-700">
-                  +{mockResidentOverview.newResidentsThisWeek} tuần này
-                </span>
-              </div>
-
-              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                <div
-                  className="h-full rounded-full bg-slate-800"
-                  style={{ width: `${permanentResidentRate}%` }}
-                />
-              </div>
-
-              <p className="mt-2.5 text-xs text-slate-500">
-                <strong className="text-slate-700">{mockResidentOverview.permanentResidents}</strong> thường trú • <strong className="text-slate-700">{mockResidentOverview.temporaryResidents}</strong> tạm trú
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Card 3: Tiến độ thu phí tháng (Hiện cho STATS_ROLES: ADMIN, KE_TOAN, TRUONG_BQT) */}
-        {canViewStats && (
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">
-                Thu phí kỳ này
-              </span>
-              <BadgeDollarSign className="h-4 w-4 text-slate-400" />
-            </div>
-
-            <div className="mt-3">
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                  {collectionRate}%
-                </span>
-                <span className="text-xs font-medium text-slate-500">tỷ lệ thu</span>
-                <span className="ml-auto text-xs font-semibold text-slate-700">
-                  {totals?.householdsPaid ?? 0}/{totals?.householdsTotal ?? 0} hộ
-                </span>
-              </div>
-
-              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                <div
-                  className="h-full rounded-full bg-blue-600"
-                  style={{ width: `${collectionRate}%` }}
-                />
-              </div>
-
-              <p className="mt-2.5 text-xs text-slate-500">
-                Đã thu: <strong className="text-slate-800">{formatCurrency(totals?.amountCollected ?? 0)}</strong>
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Card 4: Công nợ tồn đọng (Hiện cho STATS_ROLES: ADMIN, KE_TOAN, TRUONG_BQT) */}
-        {canViewStats && (
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">
-                Công nợ cần thu
-              </span>
-              <AlertTriangle className="h-4 w-4 text-amber-600" />
-            </div>
-
-            <div className="mt-3">
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                  {formatCurrency(totals?.amountRemaining ?? 0)}
-                </span>
-              </div>
-
-              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                <div
-                  className="h-full rounded-full bg-amber-500"
-                  style={{ width: `${Math.min(100, Math.max(0, 100 - collectionRate))}%` }}
-                />
-              </div>
-
-              <p className="mt-2.5 text-xs text-slate-500">
-                <strong className="text-amber-800">{mockTodoTasks.debtReminder.unpaidHouseholdsCount} hộ chưa nộp</strong> • {mockTodoTasks.debtReminder.overdueHouseholdsCount} hộ quá hạn
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Middle Row: Thống kê thu phí & Việc cần làm theo SDD SC003 */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Left: Thống kê các khoản thu & đóng góp (Hiện cho STATS_ROLES) */}
-        {canViewStats && (
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-2">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">
-                  Thống kê khoản thu &amp; đợt đóng góp (/api/stats)
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Tỷ lệ hoàn thành các khoản thu bắt buộc và các đợt vận động tự nguyện
-                </p>
-              </div>
-
-              {canAccessFees && feesRoute && (
-                <Link
-                  to={feesRoute.path}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800"
+              <div className="mt-[6px] flex">
+                <button
+                  type="button"
+                  onClick={() => navigate(isBqt ? '/debts?filter=old' : '/ledger?filter=unpaid')}
+                  className="h-[38px] rounded-[10px] border-0 bg-[#71DDB1] px-[18px] text-[14px] font-semibold text-[#0B2E6E] transition-[background-color] duration-150 hover:bg-[#8BE5C1]"
                 >
-                  <span>Chi tiết biểu phí</span>
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Link>
-              )}
+                  {isBqt ? 'Mở Công nợ' : 'Mở Sổ thu'}
+                </button>
+              </div>
             </div>
 
-            <div className="mt-4 space-y-3">
-              {/* Danh sách khoản thu bắt buộc (byFee) */}
-              {byFee.map((fee) => (
-                <div key={fee.feeId} className="rounded-lg border border-slate-100 bg-slate-50/60 p-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <div>
-                      <span className="font-semibold text-slate-800">{fee.feeName}</span>
-                      <span className="ml-2 font-medium text-slate-500">
-                        {fee.collectionRate}%
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <span className="font-semibold text-slate-900 tabular-nums">
-                        {formatCurrency(fee.amountCollected ?? 0)}
-                      </span>
-                      <span className="text-slate-400">
-                        {' '}
-                        / {formatCurrency(fee.amountDue ?? 0)}
-                      </span>
-                    </div>
+            <svg
+              viewBox="0 0 220 150"
+              aria-hidden="true"
+              className="ml-auto aspect-[22/15] h-auto w-[220px] max-w-full flex-[0_1_220px]"
+            >
+              <circle cx="150" cy="84" r="70" fill="#1A55C9" />
+              <rect x="106" y="28" width="70" height="118" rx="5" fill="#3C74DE" />
+              <rect x="100" y="22" width="82" height="9" rx="4" fill="#5B8EEA" />
+              {[40, 58, 76, 94, 112].map((y, r) =>
+                [118, 136, 154].map((x, c) => {
+                  const lit = (r === 1 && c === 1) || (r === 3 && c === 0) || (r === 4 && c === 1)
+                  return (
+                    <rect
+                      key={`${x}-${y}`}
+                      x={x}
+                      y={y}
+                      width="10"
+                      height="10"
+                      rx="2"
+                      fill={lit ? '#FFE08A' : '#9CC0FA'}
+                    />
+                  )
+                }),
+              )}
+              <rect x="62" y="74" width="46" height="72" rx="5" fill="#2B63D2" />
+              <rect x="72" y="86" width="10" height="10" rx="2" fill="#9CC0FA" />
+              <rect x="88" y="86" width="10" height="10" rx="2" fill="#9CC0FA" />
+              <rect x="72" y="104" width="10" height="10" rx="2" fill="#9CC0FA" />
+              <rect x="88" y="104" width="10" height="10" rx="2" fill="#FFE08A" />
+              <rect x="14" y="34" width="84" height="46" rx="9" fill="#FFFFFF" />
+              <circle cx="34" cy="57" r="10" fill="#71DDB1" />
+              <path
+                d="M29.5,57 L33,60.5 L39,53.5"
+                fill="none"
+                stroke="#0B2E6E"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <rect x="50" y="49" width="38" height="6" rx="3" fill="#14213D" />
+              <rect x="50" y="61" width="26" height="5" rx="2.5" fill="#C9D8F2" />
+              <ellipse cx="196" cy="138" rx="15" ry="5" fill="#C88A12" />
+              <rect x="181" y="124" width="30" height="14" fill="#F6B93B" />
+              <ellipse cx="196" cy="124" rx="15" ry="5" fill="#FFD36B" />
+              <ellipse cx="196" cy="114" rx="15" ry="5" fill="#C88A12" />
+              <rect x="181" y="104" width="30" height="10" fill="#F6B93B" />
+              <ellipse cx="196" cy="104" rx="15" ry="5" fill="#FFD36B" />
+              <path d="M40,146 L216,146" fill="none" stroke="#71DDB1" strokeWidth="3" strokeLinecap="round" />
+            </svg>
+          </section>
+
+          {/* 4 KPI cards */}
+          <section
+            aria-label="Chỉ số"
+            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,140px),1fr))] gap-[16px]"
+          >
+            {kpis.map((k) => {
+              const Icon = k.icon
+              return (
+                <div
+                  key={k.label}
+                  className="flex min-w-0 flex-col gap-[12px] rounded-[10px] bg-[var(--bg-surface)] p-[18px]"
+                >
+                  <span
+                    className={cn(
+                      'flex h-[44px] w-[44px] items-center justify-center rounded-full',
+                      KPI_ICON_CLASSES[k.tone],
+                    )}
+                  >
+                    <Icon className="h-[20px] w-[20px]" />
+                  </span>
+                  <div className="flex min-w-0 flex-col gap-[2px]">
+                    <span className="text-[13px] text-[var(--text-secondary)]">{k.label}</span>
+                    <span
+                      className={cn(
+                        'text-[22px] leading-tight font-semibold whitespace-nowrap tabular-nums',
+                        k.valueDanger
+                          ? 'text-[var(--danger-text)]'
+                          : k.valueSuccess
+                            ? 'text-[var(--success-text)]'
+                            : 'text-[var(--text-primary)]',
+                      )}
+                    >
+                      {k.value}
+                    </span>
+                    <span
+                      className={cn(
+                        'text-[12px] leading-[17px]',
+                        k.subTone === 'danger'
+                          ? 'text-[var(--danger-text)]'
+                          : k.subTone === 'success'
+                            ? 'text-[var(--success-text)]'
+                            : 'text-[var(--text-secondary)]',
+                      )}
+                    >
+                      {k.sub}
+                    </span>
                   </div>
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                </div>
+              )
+            })}
+          </section>
+
+          {/* Hàng biểu đồ */}
+          <div className="flex flex-wrap gap-[20px]">
+            {/* Cột đôi 6 kỳ */}
+            <section className="flex min-w-0 flex-[2_1_340px] flex-col gap-[14px] rounded-[10px] bg-[var(--bg-surface)] px-[20px] py-[18px]">
+              <div className="flex flex-wrap items-center justify-between gap-[12px]">
+                <h2 className="m-0 text-[16px] font-semibold text-[var(--text-primary)]">
+                  Đã thu theo khoản · 6 kỳ
+                </h2>
+                <div className="flex gap-[16px] text-[12px] text-[var(--text-secondary)]">
+                  <span className="flex items-center gap-[6px]">
+                    <span className="h-[10px] w-[10px] rounded-[3px] bg-[var(--chart-service)]" />
+                    Phí dịch vụ
+                  </span>
+                  <span className="flex items-center gap-[6px]">
+                    <span className="h-[10px] w-[10px] rounded-[3px] bg-[var(--chart-mgmt)]" />
+                    Phí quản lý
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex h-[210px] gap-[10px]">
+                <div className="flex w-[44px] flex-col justify-between pb-[24px] text-right text-[11px] text-[var(--text-muted)]">
+                  {barTicks.map((t) => (
+                    <span key={t}>{t}</span>
+                  ))}
+                </div>
+                <div className="flex min-w-0 flex-1 gap-[8px]">
+                  {barGroups.map((g) => (
                     <div
-                      className="h-full rounded-full bg-blue-600"
-                      style={{ width: `${fee.collectionRate ?? 0}%` }}
+                      key={g.label}
+                      title={g.title}
+                      className="flex min-w-0 flex-1 flex-col items-center gap-[8px]"
+                    >
+                      <div className="flex w-full flex-1 items-end justify-center gap-[5px] border-b border-[var(--line-divider)]">
+                        <span
+                          className="w-[12px] rounded-t-[6px] rounded-b-[2px] bg-[var(--chart-service)] transition-[height] duration-200"
+                          style={{ height: g.heightA }}
+                        />
+                        <span
+                          className="w-[12px] rounded-t-[6px] rounded-b-[2px] bg-[var(--chart-mgmt)] transition-[height] duration-200"
+                          style={{ height: g.heightB }}
+                        />
+                      </div>
+                      <span
+                        className={cn(
+                          'text-[11px]',
+                          g.isCurrent
+                            ? 'font-semibold text-[var(--primary-text)]'
+                            : 'font-normal text-[var(--text-secondary)]',
+                        )}
+                      >
+                        {g.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Vòng tròn Tiền đã thu */}
+            <section className="flex min-w-0 flex-[1_1_220px] flex-col gap-[14px] rounded-[10px] bg-[var(--bg-surface)] px-[20px] py-[18px]">
+              <div className="flex items-baseline justify-between gap-[8px]">
+                <h2 className="m-0 text-[16px] font-semibold text-[var(--text-primary)]">
+                  Tiền đã thu
+                </h2>
+                <span className="text-[12px] text-[var(--text-secondary)]">
+                  {isBqt ? '6 kỳ gần nhất' : 'Kỳ 11/2026'}
+                </span>
+              </div>
+
+              <div className="relative h-[150px] w-[150px] self-center">
+                <svg
+                  viewBox="0 0 120 120"
+                  role="img"
+                  aria-label={`Đã thu ${donutPct} số phải thu`}
+                  className="h-full w-full -rotate-90"
+                >
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="48"
+                    fill="none"
+                    stroke="var(--primary-tint)"
+                    strokeWidth="14"
+                  />
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="48"
+                    fill="none"
+                    stroke="var(--chart-primary)"
+                    strokeWidth="14"
+                    strokeLinecap="round"
+                    strokeDasharray={donutDash}
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-[26px] font-semibold text-[var(--text-primary)] tabular-nums">
+                    {donutPct}
+                  </span>
+                  <span className="text-[11px] text-[var(--text-secondary)]">phải thu</span>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-[8px] text-[13px]">
+                <div className="flex justify-between gap-[8px]">
+                  <span className="flex items-center gap-[6px] text-[var(--text-secondary)]">
+                    <span className="h-[8px] w-[8px] rounded-full bg-[var(--chart-primary)]" />
+                    Đã thu
+                  </span>
+                  <b className="font-semibold text-[var(--text-primary)] tabular-nums">
+                    {formatShortTrieu(isBqt ? collected6 : paidCurrentPeriod)}
+                  </b>
+                </div>
+                <div className="flex justify-between gap-[8px]">
+                  <span className="flex items-center gap-[6px] text-[var(--text-secondary)]">
+                    <span className="h-[8px] w-[8px] rounded-full bg-[var(--chart-rem-dot)]" />
+                    Còn phải thu
+                  </span>
+                  <b className="font-semibold text-[var(--text-primary)] tabular-nums">
+                    {formatShortTrieu(isBqt ? totalDebtAll : dueCurrentPeriod - paidCurrentPeriod)}
+                  </b>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          {/* Danh sách */}
+          <section className="overflow-hidden rounded-[10px] bg-[var(--bg-surface)]">
+            <div className="flex h-[56px] items-center justify-between px-[20px]">
+              <h2 className="m-0 text-[16px] font-semibold text-[var(--text-primary)]">
+                {isBqt ? 'Căn nợ lâu nhất' : 'Cần nhắc nộp kỳ 11'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => navigate(isBqt ? '/debts?filter=old' : '/ledger?filter=unpaid')}
+                className="border-0 bg-transparent p-0 text-[13px] font-semibold text-[var(--primary-text)] hover:underline"
+              >
+                {isBqt ? 'Mở Công nợ' : `Mở Sổ thu · ${unpaidCount} căn`}
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <div className="min-w-[620px]">
+                {!isBqt
+                  ? remindRows.map((h) => {
+                      const done = Boolean(remindedApartments[h.apartmentCode])
+                      const isPartial = h.k11ComputedStatus === 'T'
+                      return (
+                        <div
+                          key={h.apartmentCode}
+                          className="grid min-h-[58px] grid-cols-[36px_64px_minmax(0,1fr)_130px_96px_84px] items-center gap-[12px] border-t border-[var(--line-divider)] px-[20px] text-[14px]"
+                        >
+                          <span className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-[var(--primary-tint)] text-[12px] font-semibold text-[var(--primary-text)]">
+                            {getInitials(h.headOfHouseholdName)}
+                          </span>
+                          <b className="font-mono-code text-[13px] font-semibold text-[var(--text-primary)]">
+                            {h.apartmentCode}
+                          </b>
+                          <span className="flex min-w-0 flex-col">
+                            <span className="truncate text-[var(--text-primary)]">
+                              {h.headOfHouseholdName}
+                            </span>
+                            <span className="text-[12px] text-[var(--text-secondary)]">
+                              {done ? 'Nhắc 16/11' : 'Chưa nhắc'}
+                            </span>
+                          </span>
+                          <span className="text-right font-semibold text-[var(--text-primary)] tabular-nums">
+                            {formatMoney(h.currentPeriodRemain)}
+                          </span>
+                          <span>
+                            <StatusBadge pill tone={isPartial ? 'warning' : 'danger'}>
+                              {isPartial ? 'Nộp thiếu' : 'Chưa nộp'}
+                            </StatusBadge>
+                          </span>
+                          <button
+                            type="button"
+                            disabled={done}
+                            onClick={() => remindApartment(h.apartmentCode)}
+                            className={cn(
+                              'h-[34px] rounded-[10px] border bg-[var(--bg-surface)] text-[13px] font-semibold transition-[background-color] duration-150',
+                              done
+                                ? 'border-[var(--line-card)] text-[var(--text-muted)]'
+                                : 'border-[var(--primary-border)] text-[var(--primary-text)] hover:bg-[var(--bg-surface-subtle)]',
+                            )}
+                          >
+                            {done ? 'Đã nhắc' : 'Nhắc'}
+                          </button>
+                        </div>
+                      )
+                    })
+                  : bqtRows.map((h) => {
+                      const tone =
+                        h.overduePeriodCount >= 3
+                          ? 'danger'
+                          : h.overduePeriodCount === 2
+                            ? 'warning'
+                            : 'neutral'
+                      return (
+                        <div
+                          key={h.apartmentCode}
+                          className="grid min-h-[58px] grid-cols-[36px_64px_minmax(0,1fr)_130px_96px_84px] items-center gap-[12px] border-t border-[var(--line-divider)] px-[20px] text-[14px]"
+                        >
+                          <span className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-[var(--primary-tint)] text-[12px] font-semibold text-[var(--primary-text)]">
+                            {getInitials(h.headOfHouseholdName)}
+                          </span>
+                          <b className="font-mono-code text-[13px] font-semibold text-[var(--text-primary)]">
+                            {h.apartmentCode}
+                          </b>
+                          <span className="flex min-w-0 flex-col">
+                            <span className="truncate text-[var(--text-primary)]">
+                              {h.headOfHouseholdName}
+                            </span>
+                            <span className="text-[12px] text-[var(--text-secondary)]">
+                              {h.oldestOverdueMonthIndex !== null
+                                ? `${BILLING_MONTHS[h.oldestOverdueMonthIndex]}/2026`
+                                : '11/2026'}
+                            </span>
+                          </span>
+                          <span className="text-right font-semibold text-[var(--text-primary)] tabular-nums">
+                            {formatMoney(h.overdueRemain)}
+                          </span>
+                          <span>
+                            <StatusBadge pill tone={tone}>
+                              {h.overduePeriodCount} kỳ
+                            </StatusBadge>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/households/${h.apartmentCode}?tab=debt`)}
+                            className="h-[34px] rounded-[10px] border border-[var(--primary-border)] bg-[var(--bg-surface)] text-[13px] font-semibold text-[var(--primary-text)] transition-[background-color] duration-150 hover:bg-[var(--bg-surface-subtle)]"
+                          >
+                            Hồ sơ
+                          </button>
+                        </div>
+                      )
+                    })}
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* Cột phải */}
+        <aside
+          aria-label="Hồ sơ và lịch"
+          className="flex min-w-0 flex-[1_1_280px] flex-col gap-[22px] rounded-[13px] bg-[var(--bg-surface)] px-[20px] py-[24px] lg:sticky lg:top-[20px]"
+        >
+          <div className="flex flex-col items-center gap-[6px] text-center">
+            <span className="mb-[4px] flex h-[72px] w-[72px] items-center justify-center rounded-full bg-[var(--primary-tint)] text-[24px] font-semibold text-[var(--primary-text)]">
+              {getInitials(displayName)}
+            </span>
+            <b className="text-[16px] font-semibold text-[var(--text-primary)]">{displayName}</b>
+            <span className="text-[13px] text-[var(--text-secondary)]">{roleSubtitle}</span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-[6px] border-y border-[var(--line-divider)] py-[14px]">
+            {profileStats.map((s) => (
+              <div key={s.label} className="flex flex-col items-center gap-[2px] text-center">
+                <b className="text-[17px] font-semibold text-[var(--primary-text)] tabular-nums">
+                  {s.value}
+                </b>
+                <span className="text-[11px] leading-[15px] text-[var(--text-secondary)]">
+                  {s.label}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-col gap-[12px]">
+            <h2 className="m-0 text-[15px] font-semibold text-[var(--text-secondary-strong)]">
+              Tháng 11/2026
+            </h2>
+            <div className="grid grid-cols-7 gap-[2px]">
+              {WEEK_DAYS.map((d) => {
+                const isToday = 'today' in d && d.today
+                return (
+                  <div
+                    key={d.n}
+                    title={d.title}
+                    className={cn(
+                      'flex flex-col items-center gap-[8px] rounded-[20px] pt-[10px] pb-[8px]',
+                      isToday && 'bg-[rgba(113,221,177,.16)]',
+                    )}
+                  >
+                    <span className="text-[12px] font-medium text-[var(--text-secondary)]">
+                      {d.dow}
+                    </span>
+                    <span
+                      className={cn(
+                        'text-[15px] tabular-nums',
+                        isToday
+                          ? 'font-bold text-[var(--today-text)]'
+                          : 'font-medium text-[var(--text-secondary-strong)]',
+                      )}
+                    >
+                      {d.n}
+                    </span>
+                    <span
+                      className="h-[5px] w-[5px] rounded-full"
+                      style={{
+                        backgroundColor:
+                          d.dot === 'due'
+                            ? '#E2574C'
+                            : d.dot === 'remind'
+                              ? '#1A4EBA'
+                              : 'transparent',
+                      }}
                     />
                   </div>
-                </div>
-              ))}
-
-              {/* Danh sách đợt vận động đóng góp (byCampaign) */}
-              {byCampaign.map((camp) => (
-                <div key={camp.campaignId} className="rounded-lg border border-slate-100 bg-slate-50/60 p-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <div>
-                      <span className="font-semibold text-slate-800">{camp.campaignName}</span>
-                      <span className="ml-2 text-slate-500 font-medium">
-                        Đợt đóng góp
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <span className="font-semibold text-slate-900 tabular-nums">
-                        {formatCurrency(camp.totalAmount ?? 0)}
-                      </span>
-                      <span className="text-slate-400">
-                        {' '}
-                        ({camp.householdsContributed} hộ)
-                      </span>
-                    </div>
-                  </div>
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                    <div className="h-full rounded-full bg-emerald-600" style={{ width: '100%' }} />
-                  </div>
-                </div>
-              ))}
+                )
+              })}
+            </div>
+            <div className="flex gap-[14px] text-[11px] text-[var(--text-secondary)]">
+              <span className="flex items-center gap-[5px]">
+                <span className="h-[6px] w-[6px] rounded-full bg-[#E2574C]" />
+                Hạn nộp
+              </span>
+              <span className="flex items-center gap-[5px]">
+                <span className="h-[6px] w-[6px] rounded-full bg-[#1A4EBA]" />
+                Nhắc nộp
+              </span>
             </div>
           </div>
-        )}
 
-        {/* Right: Việc cần làm theo SDD SC003 (US17: lập danh sách tháng, US21: theo dõi nợ) */}
-        <div className={`rounded-xl border border-slate-200 bg-white p-5 shadow-xs ${!canViewStats ? 'lg:col-span-3' : ''}`}>
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">Việc cần làm (SDD SC003)</h2>
-              <p className="text-xs text-slate-500">Nhiệm vụ nghiệp vụ quan trọng trong tháng</p>
-            </div>
-            <ClipboardList className="h-4 w-4 text-slate-400" />
-          </div>
-
-          <div className="mt-4 space-y-3">
-            {/* US17: Nhắc lập danh sách phải nộp tháng */}
-            <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="inline-block rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-                    US17
-                  </span>
-                  <h3 className="mt-1 text-xs font-bold text-slate-900">
-                    Lập danh sách phải nộp tháng {mockTodoTasks.monthlyBillingReminder.month}
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                    Tạo danh sách các khoản thu định kỳ và thông báo hạn nộp {mockTodoTasks.monthlyBillingReminder.dueDate}.
-                  </p>
-                </div>
-              </div>
-
-              {canAccessBilling && billingRoute && (
-                <div className="mt-2.5">
-                  <Link
-                    to={billingRoute.path}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800"
-                  >
-                    <span>Vào trang Thu phí để lập</span>
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              )}
-            </div>
-
-            {/* US21: Theo dõi công nợ các hộ còn nợ */}
-            <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                    US21
-                  </span>
-                  <h3 className="mt-1 text-xs font-bold text-slate-900">
-                    Hộ gia đình còn nợ phí ({mockTodoTasks.debtReminder.unpaidHouseholdsCount} hộ)
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                    Tổng nợ tồn đọng: {formatCurrency(mockTodoTasks.debtReminder.totalRemainingDebt)} ({mockTodoTasks.debtReminder.overdueHouseholdsCount} hộ quá hạn).
-                  </p>
-                </div>
-              </div>
-
-              {canAccessDebts && debtsRoute && (
-                <div className="mt-2.5">
-                  <Link
-                    to={debtsRoute.path}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800"
-                  >
-                    <span>Vào trang Công nợ để xem</span>
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Row: Bảng phiếu thu gần nhất (Chỉ hiện cho ADMIN & KE_TOAN theo canAccessBilling) */}
-      {canAccessBilling && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                Phiếu thu gần nhất (Receipt)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Trạng thái chỉ dùng HOP_LE và DA_HUY theo chuẩn CSDL
-              </p>
-            </div>
-
-            {/* Quick Search */}
-            <div className="flex items-center gap-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400 h-3.5 w-3.5" />
-                <input
-                  type="text"
-                  value={filterQuery}
-                  onChange={(e) => setFilterQuery(e.target.value)}
-                  placeholder="Tìm căn hộ, chủ hộ..."
-                  className="w-44 sm:w-56 rounded-lg border border-slate-300 bg-white py-1.5 pr-2.5 pl-8 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
-                />
-              </div>
-
-              {billingRoute && (
-                <Link
-                  to={billingRoute.path}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          <div className="flex flex-col gap-[10px]">
+            <h2 className="m-0 text-[15px] font-semibold text-[var(--text-secondary-strong)]">
+              Sắp tới
+            </h2>
+            {upcomingCards.map((u) => {
+              const Icon = u.icon
+              return (
+                <button
+                  key={u.title}
+                  type="button"
+                  onClick={u.onClick}
+                  className="flex items-center gap-[12px] rounded-[16px] border-0 bg-[var(--bg-surface-subtle)] px-[14px] py-[12px] text-left transition-[background-color] duration-150 hover:bg-[var(--bg-surface-hover-2)]"
                 >
-                  <span>Xem tất cả</span>
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Link>
-              )}
-            </div>
+                  <span
+                    className={cn(
+                      'flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-[12px]',
+                      u.tintClass,
+                    )}
+                  >
+                    <Icon className="h-[17px] w-[17px]" />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
+                    <span className="text-[13px] font-semibold text-[var(--text-primary)]">
+                      {u.title}
+                    </span>
+                    <span className="text-[12px] text-[var(--text-secondary)]">{u.sub}</span>
+                  </span>
+                </button>
+              )
+            })}
           </div>
-
-          {/* Receipts Table */}
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-50/60">
-                  <th className="py-2.5 px-3">Mã phiếu</th>
-                  <th className="py-2.5 px-3">Căn hộ</th>
-                  <th className="py-2.5 px-3">Người nộp</th>
-                  <th className="py-2.5 px-3">Nội dung thu</th>
-                  <th className="py-2.5 px-3 text-right">Số tiền</th>
-                  <th className="py-2.5 px-3">Thời gian</th>
-                  <th className="py-2.5 px-3 text-center">Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredReceipts.map((tx) => (
-                  <tr key={tx.id} className="hover:bg-slate-50/80">
-                    <td className="py-2.5 px-3 font-mono font-medium text-slate-700">
-                      {tx.receiptNumber}
-                    </td>
-                    <td className="py-2.5 px-3 font-semibold text-slate-900">
-                      {tx.apartmentCode}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-800">{tx.payerName}</td>
-                    <td className="py-2.5 px-3 text-slate-600">
-                      {tx.items?.map((item) => item.feeName).join(', ') || 'Thu phí'}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-medium text-slate-900 tabular-nums">
-                      {formatCurrency(tx.totalAmount)}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-500">{formatDateTime(tx.paidAt)}</td>
-                    <td className="py-2.5 px-3 text-center">
-                      {tx.status === 'HOP_LE' ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200/60">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Hợp lệ
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 border border-slate-200">
-                          <Ban className="h-3 w-3" />
-                          Đã hủy
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </div>
+        </aside>
+      </div>
+    </>
   )
 }

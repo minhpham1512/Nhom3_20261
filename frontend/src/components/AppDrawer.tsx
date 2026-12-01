@@ -1,0 +1,830 @@
+import React, { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { X } from 'lucide-react'
+import { BILLING_MONTHS, type PaymentMethod } from '../features/bluemoon/seed'
+import {
+  useBlueMoon,
+  type ComputedCampaignRow,
+  type ComputedHousehold,
+  type ComputedReceipt,
+} from '../features/bluemoon/useBlueMoon'
+import { formatMoney } from '../features/bluemoon/format'
+import { StatusBadge } from './BlueMoonUI'
+import { cn } from '../lib/cn'
+
+const STATUS_TOOLTIPS = {
+  D: 'Nộp đủ',
+  T: 'Nộp thiếu',
+  C: 'Chưa nộp',
+} as const
+
+const CollectDrawerContent: React.FC<{
+  household: ComputedHousehold
+  onClose: () => void
+}> = ({ household, onClose }) => {
+  const { collectReceipt, closeDrawer } = useBlueMoon()
+  const navigate = useNavigate()
+
+  const [unchecked, setUnchecked] = useState<Record<string, boolean>>({})
+  const [payer, setPayer] = useState(household.headOfHouseholdName)
+  const [method, setMethod] = useState<PaymentMethod>('Chuyển khoản')
+
+  const chosenItems = household.outstandingItems.filter((item) => !unchecked[item.id])
+  const totalSelected = chosenItems.reduce((sum, item) => sum + item.remainAmount, 0)
+  const hasItems = household.outstandingItems.length > 0
+  const canSubmit = !hasItems || (chosenItems.length > 0 && payer.trim().length > 0)
+
+  const timeline = BILLING_MONTHS.map((m, mi) => {
+    const items = household.outstandingItems.filter((x) => x.monthIndex === mi)
+    const code = items.length === 0 ? 'D' : items.some((x) => x.paidAmount > 0) ? 'T' : 'C'
+    return {
+      label: `${m}/26`,
+      code,
+      colorVar:
+        code === 'D'
+          ? 'var(--timeline-done)'
+          : code === 'T'
+            ? 'var(--timeline-partial)'
+            : 'var(--timeline-unpaid)',
+      title: `Kỳ ${m}/2026: ${STATUS_TOOLTIPS[code]}`,
+    }
+  })
+
+  const handlePrimary = () => {
+    if (!hasItems) {
+      onClose()
+      return
+    }
+    if (!canSubmit) return
+    collectReceipt({
+      apartmentCode: household.apartmentCode,
+      itemIds: chosenItems.map((i) => i.id),
+      payerName: payer,
+      method,
+    })
+  }
+
+  return (
+    <>
+      <div className="flex-1 space-y-[16px] overflow-y-auto px-[20px] pt-[18px] pb-[28px]">
+        <div className="flex items-center justify-between gap-[12px]">
+          <div className="flex flex-col gap-[2px]">
+            <span className="text-[14px] font-semibold text-[var(--text-primary)]">
+              {household.headOfHouseholdName}
+            </span>
+            <span className="text-[12px] text-[var(--text-secondary)]">
+              {household.areaM2} m² · tòa {household.tower}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              closeDrawer()
+              navigate(`/households/${household.apartmentCode}`)
+            }}
+            className="border-0 bg-transparent p-0 text-[13px] font-semibold text-[var(--primary-text)] hover:underline"
+          >
+            Hồ sơ hộ
+          </button>
+        </div>
+
+        <div className="overflow-hidden rounded-[10px] border border-[var(--line-card)]">
+          <div className="flex items-baseline justify-between border-b border-[var(--line-divider)] px-[14px] py-[12px]">
+            <span className="text-[13px] text-[var(--text-secondary)]">Còn nợ</span>
+            <span
+              className={cn(
+                'text-[22px] font-semibold tabular-nums',
+                household.totalDebt > 0 ? 'text-[var(--danger-text)]' : 'text-[var(--success-text)]',
+              )}
+            >
+              {formatMoney(household.totalDebt)}
+            </span>
+          </div>
+          <div className="grid grid-cols-6">
+            {timeline.map((t, idx) => (
+              <div
+                key={t.label}
+                title={t.title}
+                className={cn(
+                  'flex flex-col items-center gap-[4px] py-[8px]',
+                  idx > 0 && 'border-l border-[var(--line-row)]',
+                )}
+              >
+                <span
+                  className="h-[6px] w-[20px] rounded-full"
+                  style={{ backgroundColor: t.colorVar }}
+                />
+                <span className="text-[11px] text-[var(--text-secondary)]">{t.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {hasItems ? (
+          <>
+            <fieldset className="m-0 flex flex-col border-0 p-0">
+              <legend className="mb-[6px] text-[13px] font-semibold text-[var(--text-primary)]">
+                Khoản cần thu
+              </legend>
+              {household.outstandingItems.map((item) => {
+                const checked = !unchecked[item.id]
+                const note =
+                  item.paidAmount > 0
+                    ? ` · đã nộp ${formatMoney(item.paidAmount)}`
+                    : item.monthIndex < 5
+                      ? ' · quá hạn'
+                      : ''
+                return (
+                  <label
+                    key={item.id}
+                    className="flex min-h-[46px] cursor-pointer items-center gap-[10px] border-b border-[var(--line-row)] px-[4px] py-[4px] hover:bg-[var(--bg-table-header)]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setUnchecked((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                      }
+                      className="m-0 h-[17px] w-[17px] shrink-0 accent-[#1A4EBA]"
+                    />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-[14px] text-[var(--text-primary)]">{item.feeName}</span>
+                      <span
+                        className={cn(
+                          'text-[12px]',
+                          item.monthIndex < 5
+                            ? 'text-[var(--danger-text)]'
+                            : 'text-[var(--text-secondary)]',
+                        )}
+                      >
+                        Kỳ {item.monthLabel}
+                        {note}
+                      </span>
+                    </span>
+                    <span className="text-[14px] font-semibold whitespace-nowrap text-[var(--text-primary)] tabular-nums">
+                      {formatMoney(item.remainAmount)}
+                    </span>
+                  </label>
+                )
+              })}
+            </fieldset>
+
+            <label className="flex flex-col gap-[6px] text-[13px] font-semibold text-[var(--text-primary)]">
+              Người nộp
+              <input
+                type="text"
+                value={payer}
+                onChange={(e) => setPayer(e.target.value)}
+                className="h-[38px] rounded-[10px] border border-[var(--line-input)] bg-transparent px-[12px] text-[14px] font-normal text-[var(--text-primary)]"
+              />
+            </label>
+
+            <div role="radiogroup" aria-label="Hình thức" className="flex flex-col gap-[6px]">
+              <span className="text-[13px] font-semibold text-[var(--text-primary)]">Hình thức</span>
+              <div className="flex rounded-[10px] bg-[var(--bg-segmented)] p-[3px]">
+                {(['Chuyển khoản', 'Tiền mặt'] as const).map((m) => {
+                  const active = method === m
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setMethod(m)}
+                      className={cn(
+                        'h-[32px] flex-1 rounded-[8px] border-0 text-[13px] font-semibold transition-[background-color] duration-150',
+                        active
+                          ? 'bg-[var(--bg-segmented-active)] text-[var(--text-primary)] shadow-[var(--shadow-segmented)]'
+                          : 'bg-transparent text-[var(--text-secondary)]',
+                      )}
+                    >
+                      {m}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="m-0 rounded-[10px] bg-[var(--success-bg)] p-[14px] text-[14px] font-semibold text-[var(--success-text)]">
+            Căn này đã nộp đủ tất cả các khoản.
+          </p>
+        )}
+      </div>
+
+      <div className="flex shrink-0 gap-[8px] border-t border-[var(--line-divider)] px-[20px] py-[14px]">
+        <button
+          type="button"
+          disabled={!canSubmit}
+          onClick={handlePrimary}
+          className={cn(
+            'h-[42px] flex-1 rounded-[10px] border-0 text-[15px] font-semibold text-white transition-[background-color] duration-150',
+            !canSubmit
+              ? 'cursor-not-allowed bg-[var(--primary-disabled)]'
+              : 'bg-[var(--primary)] hover:bg-[var(--primary-hover)]',
+          )}
+        >
+          {!hasItems
+            ? 'Đóng'
+            : chosenItems.length > 0
+              ? `Thu ${formatMoney(totalSelected)}`
+              : 'Chọn ít nhất một khoản'}
+        </button>
+      </div>
+    </>
+  )
+}
+
+const ReceiptDrawerContent: React.FC<{
+  receipt: ComputedReceipt
+  justMade: boolean
+  onClose: () => void
+}> = ({ receipt, justMade, onClose }) => {
+  const { byApartment, households, cancelReceipt, flash, openCollectDrawer } = useBlueMoon()
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  const [showNextBanner, setShowNextBanner] = useState(justMade)
+
+  const hh = byApartment[receipt.apartmentCode]
+  const nextHousehold =
+    households.find((h) => h.k11ComputedStatus !== 'D' && h.apartmentCode !== receipt.apartmentCode) ??
+    households.find((h) => h.totalDebt > 0 && h.apartmentCode !== receipt.apartmentCode)
+
+  const meta = [
+    { k: 'Ngày thu', v: receipt.paidAtDisplay },
+    { k: 'Căn hộ', v: `${receipt.apartmentCode} · ${hh?.headOfHouseholdName ?? ''}` },
+    { k: 'Người nộp', v: receipt.payerName },
+    { k: 'Hình thức', v: receipt.method },
+  ]
+
+  return (
+    <>
+      <div className="flex-1 space-y-[16px] overflow-y-auto px-[20px] pt-[18px] pb-[28px]">
+        {showNextBanner && !receipt.cancelled && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-[8px] rounded-[10px] bg-[var(--success-bg)] px-[12px] py-[10px] text-[14px] font-semibold text-[var(--success-text)]"
+          >
+            <span>Đã thu {formatMoney(receipt.totalAmount)}</span>
+            {nextHousehold && (
+              <button
+                type="button"
+                onClick={() => openCollectDrawer(nextHousehold.apartmentCode)}
+                className="border-0 bg-transparent p-0 text-[13px] font-semibold text-[var(--success-text)] underline"
+              >
+                Thu căn tiếp theo
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="overflow-hidden rounded-[10px] border border-[var(--line-card)]">
+          <div className="flex items-center justify-between border-b border-[var(--line-divider)] bg-[var(--bg-table-header)] px-[14px] py-[10px]">
+            <b className="font-mono-code text-[13px] font-semibold text-[var(--text-primary)]">
+              {receipt.receiptNumber}
+            </b>
+            <StatusBadge tone={receipt.cancelled ? 'neutral' : 'success'}>
+              {receipt.cancelled ? 'Đã hủy' : 'Hợp lệ'}
+            </StatusBadge>
+          </div>
+
+          <dl className="m-0 grid grid-cols-[96px_1fr] text-[13px]">
+            {meta.map((m) => (
+              <React.Fragment key={m.k}>
+                <dt className="border-b border-[var(--line-row)] px-[14px] py-[8px] text-[var(--text-secondary)]">
+                  {m.k}
+                </dt>
+                <dd className="m-0 border-b border-[var(--line-row)] px-[14px] py-[8px] font-medium text-[var(--text-primary)]">
+                  {m.v}
+                </dd>
+              </React.Fragment>
+            ))}
+          </dl>
+
+          <table className="w-full border-collapse text-[13px]">
+            <thead>
+              <tr className="bg-[var(--bg-table-header)]">
+                <th
+                  scope="col"
+                  className="h-[32px] px-[14px] text-left text-[12px] font-semibold text-[var(--text-secondary-strong)]"
+                >
+                  Khoản
+                </th>
+                <th
+                  scope="col"
+                  className="px-[14px] text-left text-[12px] font-semibold text-[var(--text-secondary-strong)]"
+                >
+                  Kỳ
+                </th>
+                <th
+                  scope="col"
+                  className="px-[14px] text-right text-[12px] font-semibold text-[var(--text-secondary-strong)]"
+                >
+                  Số tiền
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {receipt.items.map((item, idx) => (
+                <tr key={`${item.dueKey}-${idx}`}>
+                  <td className="h-[36px] border-t border-[var(--line-row)] px-[14px] text-[var(--text-primary)]">
+                    {item.feeName}
+                  </td>
+                  <td className="border-t border-[var(--line-row)] px-[14px] text-[var(--text-secondary-strong)]">
+                    {item.monthLabel}
+                  </td>
+                  <td className="border-t border-[var(--line-row)] px-[14px] text-right text-[var(--text-primary)] tabular-nums">
+                    {formatMoney(item.amount)}
+                  </td>
+                </tr>
+              ))}
+              <tr>
+                <th
+                  scope="row"
+                  colSpan={2}
+                  className="h-[44px] border-t border-[var(--text-primary)] px-[14px] text-left text-[14px] font-semibold text-[var(--text-primary)]"
+                >
+                  Tổng cộng
+                </th>
+                <td
+                  className={cn(
+                    'border-t border-[var(--text-primary)] px-[14px] text-right text-[16px] font-bold text-[var(--text-primary)] tabular-nums',
+                    receipt.cancelled && 'line-through',
+                  )}
+                >
+                  {formatMoney(receipt.totalAmount)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {receipt.cancelled && (
+          <p className="m-0 text-[13px] text-[var(--text-secondary-strong)]">
+            <b className="font-semibold">Lý do hủy:</b> {receipt.cancellationReason}
+          </p>
+        )}
+
+        {cancelOpen && !receipt.cancelled && (
+          <div className="flex flex-col gap-[8px] rounded-[10px] bg-[var(--danger-panel-bg)] p-[14px]">
+            <label className="flex flex-col gap-[6px] text-[13px] font-semibold text-[var(--text-primary)]">
+              Lý do hủy phiếu
+              <textarea
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="ví dụ: Ghi nhầm căn hộ"
+                className="h-[64px] resize-none rounded-[10px] border border-[var(--line-input)] bg-[var(--bg-surface)] px-[10px] py-[8px] text-[14px] font-normal text-[var(--text-primary)]"
+              />
+            </label>
+            <p className="m-0 text-[12px] text-[var(--text-secondary-strong)]">
+              Các khoản trên phiếu sẽ trở lại trạng thái còn nợ. Không hoàn tác được.
+            </p>
+          </div>
+        )}
+      </div>
+
+      <div className="flex shrink-0 gap-[8px] border-t border-[var(--line-divider)] px-[20px] py-[14px]">
+        {receipt.cancelled ? (
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-[42px] flex-1 rounded-[10px] border-0 bg-[var(--primary)] text-[15px] font-semibold text-white hover:bg-[var(--primary-hover)]"
+          >
+            Đóng
+          </button>
+        ) : cancelOpen ? (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setCancelOpen(false)
+                setReason('')
+              }}
+              className="h-[42px] rounded-[10px] border border-[var(--line-input)] bg-[var(--bg-surface)] px-[14px] text-[14px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-button-hover)]"
+            >
+              Giữ phiếu
+            </button>
+            <button
+              type="button"
+              disabled={!reason.trim()}
+              onClick={() => {
+                if (!reason.trim()) return
+                cancelReceipt(receipt.receiptNumber, reason)
+                setCancelOpen(false)
+                setReason('')
+                setShowNextBanner(false)
+              }}
+              className={cn(
+                'h-[42px] flex-1 rounded-[10px] border-0 text-[15px] font-semibold text-white',
+                !reason.trim()
+                  ? 'cursor-not-allowed bg-[var(--primary-disabled)]'
+                  : 'bg-[var(--danger-btn)] hover:brightness-95',
+              )}
+            >
+              Xác nhận hủy phiếu
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => setCancelOpen(true)}
+              className="h-[42px] rounded-[10px] border border-[var(--line-input)] bg-[var(--bg-surface)] px-[14px] text-[14px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-button-hover)]"
+            >
+              Hủy phiếu…
+            </button>
+            <button
+              type="button"
+              onClick={() => flash(`Đã gửi ${receipt.receiptNumber} tới máy in`)}
+              className="h-[42px] flex-1 rounded-[10px] border-0 bg-[var(--primary)] text-[15px] font-semibold text-white hover:bg-[var(--primary-hover)]"
+            >
+              In phiếu
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
+const FeeDrawerContent: React.FC<{
+  feeKey: string | null
+  initialName: string
+  initialPrice: number | null
+  onClose: () => void
+}> = ({ feeKey, initialName, initialPrice, onClose }) => {
+  const { totalAreaM2, saveFee } = useBlueMoon()
+  const isNew = !feeKey
+
+  const [name, setName] = useState(initialName)
+  const [priceStr, setPriceStr] = useState(initialPrice ? String(initialPrice) : '')
+  const [saving, setSaving] = useState(false)
+
+  const parsedPrice = Number.parseInt(priceStr.replace(/\D/g, ''), 10) || 0
+  const priceOk = parsedPrice >= 2500 && parsedPrice <= 16500
+  const nameOk = !isNew || name.trim().length > 1
+  const canSave = priceOk && nameOk && !saving
+
+  const handleSave = async () => {
+    if (!canSave) return
+    setSaving(true)
+    try {
+      await saveFee({ key: feeKey, name, unitPrice: parsedPrice })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="flex-1 space-y-[16px] overflow-y-auto px-[20px] pt-[18px] pb-[28px]">
+        {isNew && (
+          <label className="flex flex-col gap-[6px] text-[13px] font-semibold text-[var(--text-primary)]">
+            Tên khoản thu
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="ví dụ: Phí gửi xe"
+              className="h-[38px] rounded-[10px] border border-[var(--line-input)] bg-transparent px-[12px] text-[14px] font-normal text-[var(--text-primary)]"
+            />
+          </label>
+        )}
+
+        <label className="flex flex-col gap-[6px] text-[13px] font-semibold text-[var(--text-primary)]">
+          Đơn giá (đ/m²)
+          <input
+            type="text"
+            inputMode="numeric"
+            value={priceStr}
+            onChange={(e) => setPriceStr(e.target.value.replace(/[^\d.]/g, ''))}
+            className={cn(
+              'h-[38px] rounded-[10px] border bg-transparent px-[12px] text-[14px] font-normal text-[var(--text-primary)]',
+              priceStr && !priceOk ? 'border-[var(--danger-btn)]' : 'border-[var(--line-input)]',
+            )}
+          />
+          <span
+            className={cn(
+              'text-[12px] font-normal',
+              priceStr && !priceOk ? 'text-[var(--danger-text)]' : 'text-[var(--text-secondary)]',
+            )}
+          >
+            {priceStr && !priceOk
+              ? 'Đơn giá phải trong khung 2.500 – 16.500 đ/m².'
+              : 'Khung cho phép 2.500 – 16.500 đ/m².'}
+          </span>
+        </label>
+
+        <div className="rounded-[10px] bg-[var(--bg-page)] px-[14px] py-[12px] text-[13px] leading-[19px] text-[var(--text-secondary-strong)]">
+          {priceOk
+            ? `Áp dụng từ kỳ 12/2026. Dự kiến mỗi kỳ: ${formatMoney(parsedPrice * totalAreaM2)} cho 96 căn. Kỳ 11 giữ nguyên.`
+            : 'Nhập đơn giá để xem số tiền dự kiến mỗi kỳ.'}
+        </div>
+      </div>
+
+      <div className="flex shrink-0 gap-[8px] border-t border-[var(--line-divider)] px-[20px] py-[14px]">
+        <button
+          type="button"
+          onClick={onClose}
+          className="h-[42px] rounded-[10px] border border-[var(--line-input)] bg-[var(--bg-surface)] px-[14px] text-[14px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-button-hover)]"
+        >
+          Hủy
+        </button>
+        <button
+          type="button"
+          disabled={!canSave}
+          onClick={handleSave}
+          className={cn(
+            'h-[42px] flex-1 rounded-[10px] border-0 text-[15px] font-semibold text-white',
+            !canSave
+              ? 'cursor-not-allowed bg-[var(--primary-disabled)]'
+              : 'bg-[var(--primary)] hover:bg-[var(--primary-hover)]',
+          )}
+        >
+          Lưu
+        </button>
+      </div>
+    </>
+  )
+}
+
+const DonateDrawerContent: React.FC<{
+  campaign: ComputedCampaignRow
+  onClose: () => void
+}> = ({ campaign, onClose }) => {
+  const { byApartment, recordDonation } = useBlueMoon()
+  const [aptInput, setAptInput] = useState('')
+  const [amtRaw, setAmtRaw] = useState('')
+
+  const cleanApt = aptInput.trim().toUpperCase()
+  const matchedHousehold = byApartment[cleanApt]
+  const aptOk = Boolean(matchedHousehold)
+  const amount = Number.parseInt(amtRaw.replace(/\D/g, ''), 10) || 0
+  const formattedAmt = amtRaw ? amount.toLocaleString('vi-VN') : ''
+  const canSubmit = aptOk && amount > 0
+
+  return (
+    <>
+      <div className="flex-1 space-y-[16px] overflow-y-auto px-[20px] pt-[18px] pb-[28px]">
+        <label className="flex flex-col gap-[6px] text-[13px] font-semibold text-[var(--text-primary)]">
+          Căn hộ
+          <input
+            type="text"
+            value={aptInput}
+            onChange={(e) => setAptInput(e.target.value)}
+            placeholder="ví dụ: 12A01"
+            className={cn(
+              'font-mono-code h-[38px] rounded-[10px] border bg-transparent px-[12px] text-[14px] font-normal text-[var(--text-primary)]',
+              cleanApt && !aptOk ? 'border-[var(--danger-btn)]' : 'border-[var(--line-input)]',
+            )}
+          />
+          <span
+            className={cn(
+              'text-[12px] font-normal',
+              cleanApt && !aptOk ? 'text-[var(--danger-text)]' : 'text-[var(--text-secondary)]',
+            )}
+          >
+            {!cleanApt
+              ? 'Mã căn gồm tầng, tòa và số căn.'
+              : matchedHousehold
+                ? matchedHousehold.headOfHouseholdName
+                : `Không có căn ${cleanApt}.`}
+          </span>
+        </label>
+
+        <label className="flex flex-col gap-[6px] text-[13px] font-semibold text-[var(--text-primary)]">
+          Số tiền (đ)
+          <input
+            type="text"
+            inputMode="numeric"
+            value={formattedAmt}
+            onChange={(e) => setAmtRaw(e.target.value.replace(/\D/g, ''))}
+            placeholder="ví dụ: 200000"
+            className="h-[38px] rounded-[10px] border border-[var(--line-input)] bg-transparent px-[12px] text-[14px] font-normal text-[var(--text-primary)]"
+          />
+        </label>
+
+        <div className="flex flex-wrap gap-[6px]">
+          {[100000, 200000, 500000, 1000000].map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setAmtRaw(String(v))}
+              className="h-[30px] rounded-[8px] border border-[var(--line-input)] bg-[var(--bg-surface)] px-[10px] text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-button-hover)]"
+            >
+              {formatMoney(v)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex shrink-0 gap-[8px] border-t border-[var(--line-divider)] px-[20px] py-[14px]">
+        <button
+          type="button"
+          onClick={onClose}
+          className="h-[42px] rounded-[10px] border border-[var(--line-input)] bg-[var(--bg-surface)] px-[14px] text-[14px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-button-hover)]"
+        >
+          Hủy
+        </button>
+        <button
+          type="button"
+          disabled={!canSubmit}
+          onClick={() => {
+            if (!canSubmit) return
+            recordDonation({ campaignIndex: campaign.index, apartmentCode: cleanApt, amount })
+          }}
+          className={cn(
+            'h-[42px] flex-1 rounded-[10px] border-0 text-[15px] font-semibold text-white',
+            !canSubmit
+              ? 'cursor-not-allowed bg-[var(--primary-disabled)]'
+              : 'bg-[var(--primary)] hover:bg-[var(--primary-hover)]',
+          )}
+        >
+          {amount > 0 ? `Ghi nhận ${formatMoney(amount)}` : 'Ghi nhận'}
+        </button>
+      </div>
+    </>
+  )
+}
+
+function isValidDdMmYyyy(value: string): boolean {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim())
+  if (!m) return false
+  const day = Number(m[1])
+  const month = Number(m[2])
+  const year = Number(m[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  const d = new Date(year, month - 1, day)
+  return d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day
+}
+
+const CampaignDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { createCampaign } = useBlueMoon()
+  const [name, setName] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const ok = name.trim().length > 2 && isValidDdMmYyyy(endDate) && !saving
+
+  const handleSubmit = async () => {
+    if (!ok) return
+    setSaving(true)
+    try {
+      await createCampaign({ name, endDate })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="flex-1 space-y-[16px] overflow-y-auto px-[20px] pt-[18px] pb-[28px]">
+        <label className="flex flex-col gap-[6px] text-[13px] font-semibold text-[var(--text-primary)]">
+          Tên đợt
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="ví dụ: Quỹ khuyến học 2027"
+            className="h-[38px] rounded-[10px] border border-[var(--line-input)] bg-transparent px-[12px] text-[14px] font-normal text-[var(--text-primary)]"
+          />
+        </label>
+
+        <label className="flex flex-col gap-[6px] text-[13px] font-semibold text-[var(--text-primary)]">
+          Kết thúc ngày
+          <input
+            type="text"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            placeholder="dd/mm/yyyy"
+            className="h-[38px] rounded-[10px] border border-[var(--line-input)] bg-transparent px-[12px] text-[14px] font-normal text-[var(--text-primary)]"
+          />
+        </label>
+
+        <p className="m-0 text-[12px] text-[var(--text-secondary)]">
+          Đợt mở từ hôm nay 16/11/2026. Đóng góp là tự nguyện, không tính vào công nợ.
+        </p>
+      </div>
+
+      <div className="flex shrink-0 gap-[8px] border-t border-[var(--line-divider)] px-[20px] py-[14px]">
+        <button
+          type="button"
+          onClick={onClose}
+          className="h-[42px] rounded-[10px] border border-[var(--line-input)] bg-[var(--bg-surface)] px-[14px] text-[14px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-button-hover)]"
+        >
+          Hủy
+        </button>
+        <button
+          type="button"
+          disabled={!ok}
+          onClick={handleSubmit}
+          className={cn(
+            'h-[42px] flex-1 rounded-[10px] border-0 text-[15px] font-semibold text-white',
+            !ok
+              ? 'cursor-not-allowed bg-[var(--primary-disabled)]'
+              : 'bg-[var(--primary)] hover:bg-[var(--primary-hover)]',
+          )}
+        >
+          Tạo đợt
+        </button>
+      </div>
+    </>
+  )
+}
+
+export const AppDrawer: React.FC = () => {
+  const { drawer, closeDrawer, byApartment, receipts, campaigns } = useBlueMoon()
+
+  useEffect(() => {
+    if (!drawer) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeDrawer()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [drawer, closeDrawer])
+
+  if (!drawer) return null
+
+  let kicker = ''
+  let title = ''
+  let body: React.ReactNode = null
+
+  if (drawer.type === 'collect') {
+    const hh = byApartment[drawer.apartmentCode]
+    if (!hh) return null
+    kicker = 'Thu tiền'
+    title = `Căn ${hh.apartmentCode}`
+    body = <CollectDrawerContent key={hh.apartmentCode} household={hh} onClose={closeDrawer} />
+  } else if (drawer.type === 'receipt') {
+    const receipt = receipts.find((r) => r.receiptNumber === drawer.receiptNumber) ?? receipts[0]
+    if (!receipt) return null
+    kicker = 'Phiếu thu'
+    title = receipt.receiptNumber
+    body = (
+      <ReceiptDrawerContent
+        key={receipt.receiptNumber}
+        receipt={receipt}
+        justMade={Boolean(drawer.justMade)}
+        onClose={closeDrawer}
+      />
+    )
+  } else if (drawer.type === 'fee') {
+    kicker = drawer.feeKey ? 'Sửa khoản thu' : 'Thêm khoản thu'
+    title = drawer.feeKey ? drawer.feeName : 'Khoản mới'
+    body = (
+      <FeeDrawerContent
+        key={drawer.feeKey ?? 'new-fee'}
+        feeKey={drawer.feeKey}
+        initialName={drawer.feeName}
+        initialPrice={drawer.feePrice}
+        onClose={closeDrawer}
+      />
+    )
+  } else if (drawer.type === 'donate') {
+    const camp = campaigns[drawer.campaignIndex]
+    if (!camp) return null
+    kicker = 'Ghi nhận đóng góp'
+    title = camp.name
+    body = <DonateDrawerContent key={camp.index} campaign={camp} onClose={closeDrawer} />
+  } else if (drawer.type === 'campaign') {
+    kicker = 'Đợt đóng góp'
+    title = 'Tạo đợt mới'
+    body = <CampaignDrawerContent key="new-camp" onClose={closeDrawer} />
+  }
+
+  return (
+    <>
+      <div
+        onClick={closeDrawer}
+        aria-hidden="true"
+        className="fixed inset-0 z-40 bg-[rgba(20,24,31,.28)]"
+      />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="fixed top-0 right-0 bottom-0 z-41 flex w-[min(440px,100%)] flex-col rounded-l-[16px] bg-[var(--bg-surface)] shadow-[var(--shadow-drawer)]"
+      >
+        <div className="flex h-[56px] shrink-0 items-center justify-between gap-[12px] border-b border-[var(--line-divider)] pr-[12px] pl-[20px]">
+          <div className="flex min-w-0 items-baseline gap-[8px]">
+            <span className="text-[12px] font-semibold tracking-[0.05em] uppercase text-[var(--text-secondary)]">
+              {kicker}
+            </span>
+            <h2 className="m-0 truncate text-[16px] font-bold text-[var(--text-primary)]">{title}</h2>
+          </div>
+          <button
+            type="button"
+            onClick={closeDrawer}
+            aria-label="Đóng"
+            className="flex h-[36px] w-[36px] items-center justify-center rounded-[10px] border-0 bg-transparent text-[var(--text-secondary-strong)] hover:bg-[var(--bg-surface-button-hover)]"
+          >
+            <X className="h-[18px] w-[18px]" />
+          </button>
+        </div>
+
+        {body}
+      </aside>
+    </>
+  )
+}
