@@ -5,6 +5,7 @@ import { useAuth } from '../features/auth/useAuth'
 import { useTheme } from '../features/theme/useTheme'
 import { useBlueMoon } from '../features/bluemoon/useBlueMoon'
 import { ROLE_LABELS } from '../features/bluemoon/seed'
+import { currentPeriodHeader } from '../features/bluemoon/liveData'
 import { appRoutes, canAccess, type NavGroupHeader } from '../app/routes'
 import { AppDrawer } from '../components/AppDrawer'
 import { ToastNotification } from '../components/BlueMoonUI'
@@ -20,7 +21,7 @@ const GROUP_ORDER: Array<NavGroupHeader | undefined> = [
 export const MainLayout: React.FC = () => {
   const { user, logout } = useAuth()
   const { theme, toggleTheme } = useTheme()
-  const { countPartial, countUnpaid, overdueHouseholds, toast, closeDrawer } = useBlueMoon()
+  const { countPartial, countUnpaid, overdueHouseholds, toast, closeDrawer, liveMode } = useBlueMoon()
   const navigate = useNavigate()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
@@ -197,7 +198,8 @@ export const MainLayout: React.FC = () => {
 
             <span className="flex items-center gap-[8px] text-[13px] text-[var(--text-secondary)]">
               <span className="h-[8px] w-[8px] shrink-0 rounded-full bg-[#1A4EBA]" />
-              <span>Kỳ 11/2026 · hạn nộp 15/11 · hôm nay 16/11</span>
+              {/* Dữ liệu thật dùng ngày máy; chế độ demo giữ ngày giả của dữ liệu mẫu. */}
+              <span>{liveMode ? currentPeriodHeader() : 'Kỳ 11/2026 · hạn nộp 15/11 · hôm nay 16/11'}</span>
             </span>
           </div>
 

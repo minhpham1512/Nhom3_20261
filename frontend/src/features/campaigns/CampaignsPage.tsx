@@ -1,10 +1,10 @@
 import React from 'react'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
 import { formatMoney } from '../bluemoon/format'
-import { PageHeader, StatusBadge } from '../../components/BlueMoonUI'
+import { PageHeader, SectionNotice, StatusBadge } from '../../components/BlueMoonUI'
 
 export const CampaignsPage: React.FC = () => {
-  const { campaigns, openCampaignDrawer, openDonateDrawer } = useBlueMoon()
+  const { campaigns, openCampaignDrawer, openDonateDrawer, liveMode, liveStatus, flash } = useBlueMoon()
   const openCount = campaigns.filter((c) => c.open).length
 
   return (
@@ -63,7 +63,8 @@ export const CampaignsPage: React.FC = () => {
             </thead>
             <tbody>
               {campaigns.map((c) => {
-                const pct = `${Math.min(100, (c.participatingCount / 96) * 100)}%`
+                const count = c.participatingCount
+                const pct = `${Math.min(100, ((count ?? 0) / 96) * 100)}%`
                 return (
                   <tr key={c.id}>
                     <td className="h-[52px] border-t border-[var(--line-row)] px-[16px] text-[14px] font-semibold text-[var(--text-primary)]">
@@ -76,18 +77,18 @@ export const CampaignsPage: React.FC = () => {
                       <div className="flex items-center gap-[10px]">
                         <div
                           role="img"
-                          aria-label={`${c.participatingCount} trên 96 căn tham gia`}
+                          aria-label={count === null ? 'Chưa có dữ liệu căn tham gia' : `${count} trên 96 căn tham gia`}
                           className="h-[6px] flex-1 overflow-hidden rounded-full bg-[var(--bg-segmented)]"
                         >
                           <div className="h-full bg-[#1A4EBA]" style={{ width: pct }} />
                         </div>
                         <span className="text-[13px] whitespace-nowrap text-[var(--text-primary)] tabular-nums">
-                          {c.participatingCount}/96
+                          {count === null ? '—' : `${count}/96`}
                         </span>
                       </div>
                     </td>
                     <td className="border-t border-[var(--line-row)] px-[16px] text-right text-[14px] font-semibold whitespace-nowrap text-[var(--text-primary)] tabular-nums">
-                      {formatMoney(c.totalCollected)}
+                      {c.totalCollected === null ? '—' : formatMoney(c.totalCollected)}
                     </td>
                     <td className="border-t border-[var(--line-row)] px-[16px]">
                       <StatusBadge tone={c.open ? 'info' : 'neutral'}>
@@ -98,7 +99,11 @@ export const CampaignsPage: React.FC = () => {
                       {c.open && (
                         <button
                           type="button"
-                          onClick={() => openDonateDrawer(c.index)}
+                          onClick={() =>
+                            liveMode
+                              ? flash('Backend chưa có API ghi nhận đóng góp, chưa ghi nhận được.')
+                              : openDonateDrawer(c.index)
+                          }
                           className="h-[30px] rounded-[8px] border border-[var(--primary-border)] bg-[var(--bg-surface)] px-[12px] text-[12px] font-semibold whitespace-nowrap text-[var(--primary-text)] hover:bg-[var(--bg-surface-subtle)]"
                         >
                           Ghi nhận
@@ -111,6 +116,14 @@ export const CampaignsPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {liveMode && (
+          <SectionNotice
+            state={liveStatus.campaigns}
+            forbiddenText="Vai trò của bạn không được xem danh sách đợt đóng góp."
+            empty={campaigns.length === 0}
+            emptyText="Chưa có đợt đóng góp nào."
+          />
+        )}
       </section>
     </>
   )

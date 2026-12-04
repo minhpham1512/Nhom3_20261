@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../lib/client'
+import { getApiErrorBody } from '../../lib/errors'
+import type { UserRole } from '@shared'
 import { useAuth } from '../auth/useAuth'
 import {
   BILLING_MONTHS,
@@ -19,6 +21,7 @@ import {
   type ComputedReceipt,
   type DrawerState,
 } from './useBlueMoon'
+import { apiErrorMessage, displayToIso, firstDayOfNextMonthIso, isoToPeriod, todayIso, useLiveData } from './liveData'
 
 const AUDIT_TIMES = ['09:41', '09:44', '09:52', '10:03', '10:11', '10:20']
 const RECEIPT_TIMES = ['09:41', '09:48', '09:55', '10:02', '10:09', '10:16']
@@ -26,6 +29,10 @@ const RECEIPT_TIMES = ['09:41', '09:48', '09:55', '10:02', '10:09', '10:16']
 export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { user, isDemoSession } = useAuth()
   const dataset = useMemo(() => getSeedDataset(), [])
+  // Đăng nhập thật: khoản thu, đợt đóng góp, tài khoản, nhật ký lấy từ backend.
+  // Chế độ demo hoặc chưa đăng nhập: dùng dữ liệu mẫu trong seed.ts.
+  const liveMode = Boolean(user) && !isDemoSession
+  const live = useLiveData(liveMode && user ? user.role : null)
 
   const [newReceipts, setNewReceipts] = useState<SeedReceipt[]>([])
   const [cancelledReasons, setCancelledReasons] = useState<Record<string, string>>({})
@@ -382,6 +389,10 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
     setDrawer({ type: 'campaign' })
   }, [])
 
+  const openAccountDrawer = useCallback(() => {
+    setDrawer({ type: 'account' })
+  }, [])
+
   const closeDrawer = useCallback(() => {
     setDrawer(null)
   }, [])
@@ -449,11 +460,24 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
   )
 
   const saveFee = useCallback(
-    async ({ key, name, unitPrice }: { key: string | null; name: string; unitPrice: number }) => {
+    async ({
+      key,
+      name,
+      unitPrice,
+      confirmPriceWarning = false,
+    }: {
+      key: string | null
+      name: string
+      unitPrice: number
+      confirmPriceWarning?: boolean
+    }): Promise<'saved' | 'confirm' | 'error'> => {
       const trimmedName = name.trim()
-      if (!key) {
-        if (!isDemoSession) {
-          try {
+
+      if (liveMode) {
+        // Đổi giá chỉ áp dụng từ kỳ sau. Giá phí dịch vụ ngoài khung 2.500–16.500 cần người dùng xác nhận.
+        const effectiveFrom = firstDayOfNextMonthIso()
+        try {
+          if (!key) {
             await api.post('/fees', {
               name: trimmedName,
               type: 'BAT_BUOC',
@@ -461,39 +485,46 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
               unitPrice,
               unit: 'VND/m2/thang',
               billingCycle: 'MONTHLY',
-              effectiveFrom: '2026-12-01',
-              confirmPriceWarning: true,
+              effectiveFrom,
+              confirmPriceWarning,
             })
-          } catch {
-            // Keep optimistic local update if backend endpoint isn't wired on current branch
+          } else {
+            await api.patch(`/fees/${key}`, { unitPrice, effectiveFrom, confirmPriceWarning })
           }
+        } catch (err) {
+          // Form sẽ hiện ô xác nhận rồi cho lưu lại.
+          if (getApiErrorBody(err)?.code === 'PRICE_WARNING_CONFIRMATION_REQUIRED') return 'confirm'
+          flash(apiErrorMessage(err, 'Không lưu được khoản thu.'))
+          return 'error' // giữ ngăn mở để người dùng sửa lại
         }
+        await live.reloadFees()
+        setDrawer(null)
+        flash(`Đã lưu khoản thu, áp dụng từ kỳ ${isoToPeriod(effectiveFrom)}`)
+        return 'saved'
+      }
+
+      if (!key) {
         setNewFees((prev) => [...prev, { key: `n${prev.length}`, name: trimmedName, unitPrice }])
         appendLog(`Thêm khoản thu ${trimmedName}`)
       } else {
         const feeRow = computed.fees.find((f) => f.key === key)
-        if (!isDemoSession && feeRow) {
-          try {
-            await api.patch(`/fees/${feeRow.id}`, {
-              unitPrice,
-              effectiveFrom: '2026-12-01',
-              confirmPriceWarning: true,
-            })
-          } catch {
-            // Keep optimistic local update if backend endpoint isn't wired on current branch
-          }
-        }
         setFeeEdits((prev) => ({ ...prev, [key]: unitPrice }))
         appendLog(`Đổi đơn giá ${feeRow?.name ?? trimmedName} từ kỳ 12/2026`)
       }
       setDrawer(null)
       flash('Đã lưu khoản thu')
+      return 'saved'
     },
-    [appendLog, computed.fees, flash, isDemoSession],
+    [appendLog, computed.fees, flash, live, liveMode],
   )
 
   const recordDonation = useCallback(
     ({ campaignIndex, apartmentCode, amount }: { campaignIndex: number; apartmentCode: string; amount: number }) => {
+      if (liveMode) {
+        setDrawer(null)
+        flash('Backend chưa có API ghi nhận đóng góp, chưa lưu được.')
+        return
+      }
       const camp = computed.campaigns[campaignIndex]
       const cleanApt = apartmentCode.trim().toUpperCase()
       if (!camp || !computed.byApartment[cleanApt] || amount <= 0) return
@@ -507,51 +538,104 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
       appendLog(`Ghi nhận ${formatted} từ căn ${cleanApt} cho ${camp.name}`)
       flash(`Đã ghi nhận ${formatted} từ căn ${cleanApt}`)
     },
-    [appendLog, computed.byApartment, computed.campaigns, flash],
+    [appendLog, computed.byApartment, computed.campaigns, flash, liveMode],
   )
 
   const createCampaign = useCallback(
     async ({ name, endDate }: { name: string; endDate: string }) => {
       const trimmed = name.trim()
       const cleanEnd = endDate.trim()
-      if (!isDemoSession) {
-        const [dd, mm, yyyy] = cleanEnd.split('/')
-        if (dd && mm && yyyy) {
-          try {
-            await api.post('/contribution-campaigns', {
-              name: trimmed,
-              startDate: '2026-11-16',
-              endDate: `${yyyy}-${mm}-${dd}`,
-            })
-          } catch {
-            // fallback to local store
-          }
+
+      if (liveMode) {
+        try {
+          await api.post('/contribution-campaigns', {
+            name: trimmed,
+            startDate: todayIso(),
+            endDate: displayToIso(cleanEnd),
+          })
+        } catch (err) {
+          flash(apiErrorMessage(err, 'Không tạo được đợt đóng góp.'))
+          return
         }
+        await live.reloadCampaigns()
+        setDrawer(null)
+        flash(`Đã tạo đợt ${trimmed}`)
+        return
       }
+
       setNewCampaigns((prev) => [...prev, { name: trimmed, toDate: cleanEnd }])
       setDrawer(null)
       appendLog(`Tạo đợt ${trimmed}`)
       flash(`Đã tạo đợt ${trimmed}`)
     },
-    [appendLog, flash, isDemoSession],
+    [appendLog, flash, live, liveMode],
   )
 
   const toggleAccount = useCallback(
-    (username: string) => {
+    async (username: string) => {
+      if (liveMode) {
+        const target = live.accounts.find((a) => a.username === username)
+        if (!target) return
+        try {
+          await api.patch(`/users/${target.id}/status`, { status: target.enabled ? 'INACTIVE' : 'ACTIVE' })
+        } catch (err) {
+          flash(apiErrorMessage(err, 'Không đổi được trạng thái tài khoản.'))
+          return
+        }
+        await live.reloadAccounts()
+        flash(`Đã ${target.enabled ? 'tắt' : 'bật'} tài khoản ${username}`)
+        return
+      }
       const target = computed.accounts.find((a) => a.username === username)
       const currentlyEnabled = target?.enabled ?? true
       setAccountFlips((prev) => ({ ...prev, [username]: !prev[username] }))
       appendLog(`${currentlyEnabled ? 'Tắt' : 'Bật'} tài khoản ${username}`)
     },
-    [appendLog, computed.accounts],
+    [appendLog, computed.accounts, flash, live, liveMode],
   )
 
   const resetAccountPassword = useCallback(
-    (username: string) => {
-      flash(`Mật khẩu tạm cho ${username}: BM-7Q4K-29`)
+    async (username: string) => {
+      if (liveMode) {
+        const target = live.accounts.find((a) => a.username === username)
+        if (!target) return
+        try {
+          const { data } = await api.post<{ temporaryPassword: string }>(`/users/${target.id}/password-reset`)
+          setDrawer({ type: 'tempPassword', username, password: data.temporaryPassword })
+        } catch (err) {
+          flash(apiErrorMessage(err, 'Không cấp được mật khẩu tạm.'))
+          return
+        }
+        await live.reloadAccounts()
+        return
+      }
+      setDrawer({ type: 'tempPassword', username, password: 'BM-7Q4K-29' })
       appendLog(`Cấp mật khẩu tạm cho ${username}`)
     },
-    [appendLog, flash],
+    [appendLog, flash, live, liveMode],
+  )
+
+  const createAccount = useCallback(
+    async (params: { fullName: string; username: string; role: UserRole; password: string }) => {
+      const username = params.username.trim()
+      if (!liveMode) {
+        // Dữ liệu mẫu không có danh sách tài khoản để thêm vào.
+        setDrawer(null)
+        flash('Chế độ demo không lưu tài khoản mới')
+        return true
+      }
+      try {
+        await api.post('/users', { ...params, fullName: params.fullName.trim(), username })
+      } catch (err) {
+        flash(apiErrorMessage(err, 'Không tạo được tài khoản.'))
+        return false
+      }
+      await live.reloadAccounts()
+      setDrawer(null)
+      flash(`Đã tạo tài khoản ${username}. Người dùng phải đổi mật khẩu ở lần đăng nhập đầu.`)
+      return true
+    },
+    [flash, live, liveMode],
   )
 
   const isAccountEnabled = useCallback(
@@ -566,6 +650,11 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
     <BlueMoonContext.Provider
       value={{
         ...computed,
+        ...(liveMode
+          ? { fees: live.fees, campaigns: live.campaigns, accounts: live.accounts, auditLogs: live.auditLogs }
+          : {}),
+        liveMode,
+        liveStatus: live.status,
         remindedApartments,
         drawer,
         toast,
@@ -575,6 +664,7 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
         openFeeDrawer,
         openDonateDrawer,
         openCampaignDrawer,
+        openAccountDrawer,
         closeDrawer,
         collectReceipt,
         cancelReceipt,
@@ -584,6 +674,7 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
         createCampaign,
         toggleAccount,
         resetAccountPassword,
+        createAccount,
         isAccountEnabled,
       }}
     >

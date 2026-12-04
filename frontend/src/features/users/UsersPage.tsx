@@ -1,10 +1,11 @@
 import React from 'react'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
 import { ROLE_LABELS } from '../bluemoon/seed'
-import { PageHeader, StatusBadge } from '../../components/BlueMoonUI'
+import { PageHeader, SectionNotice, StatusBadge } from '../../components/BlueMoonUI'
 
 export const UsersPage: React.FC = () => {
-  const { accounts, auditLogs, toggleAccount, resetAccountPassword, flash } = useBlueMoon()
+  const { accounts, auditLogs, toggleAccount, resetAccountPassword, openAccountDrawer, liveMode, liveStatus } =
+    useBlueMoon()
 
   return (
     <>
@@ -15,7 +16,7 @@ export const UsersPage: React.FC = () => {
           {
             label: 'Thêm tài khoản',
             primary: true,
-            onClick: () => flash('Biểu mẫu thêm tài khoản chưa có trong bản mẫu này'),
+            onClick: openAccountDrawer,
           },
         ]}
       />
@@ -124,6 +125,13 @@ export const UsersPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {liveMode && (
+          <SectionNotice
+            state={liveStatus.accounts}
+            forbiddenText="Chỉ Quản trị viên xem được danh sách tài khoản."
+            empty={accounts.length === 0}
+          />
+        )}
       </section>
 
       <section className="overflow-hidden rounded-[10px] bg-[var(--bg-surface)]">
@@ -147,6 +155,14 @@ export const UsersPage: React.FC = () => {
             </li>
           ))}
         </ol>
+        {liveMode && (
+          <SectionNotice
+            state={liveStatus.auditLogs}
+            forbiddenText="Chỉ Trưởng BQT xem được nhật ký thao tác."
+            empty={auditLogs.length === 0}
+            emptyText="Chưa có thao tác nào được ghi lại."
+          />
+        )}
       </section>
     </>
   )

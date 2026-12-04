@@ -1,10 +1,10 @@
 import React from 'react'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
 import { formatMoney } from '../bluemoon/format'
-import { PageHeader, StatusBadge } from '../../components/BlueMoonUI'
+import { PageHeader, SectionNotice, StatusBadge } from '../../components/BlueMoonUI'
 
 export const FeesPage: React.FC = () => {
-  const { fees, openFeeDrawer } = useBlueMoon()
+  const { fees, openFeeDrawer, liveMode, liveStatus } = useBlueMoon()
 
   return (
     <>
@@ -79,7 +79,7 @@ export const FeesPage: React.FC = () => {
                       <>
                         <br />
                         <span className="text-[12px] text-[var(--primary-text)] tabular-nums">
-                          Từ 12/2026: {formatMoney(f.nextPrice)}/m²
+                          Từ {f.nextPriceFrom ?? '12/2026'}: {formatMoney(f.nextPrice)}/m²
                         </span>
                       </>
                     )}
@@ -111,6 +111,14 @@ export const FeesPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {liveMode && (
+          <SectionNotice
+            state={liveStatus.fees}
+            forbiddenText="Vai trò của bạn không được xem danh sách khoản thu."
+            empty={fees.length === 0}
+            emptyText="Chưa có khoản thu nào."
+          />
+        )}
       </section>
     </>
   )

@@ -9,6 +9,8 @@ import type {
   SeedReceipt,
   SeedReceiptItem,
 } from './seed'
+import type { UserRole } from '@shared'
+import type { SectionState } from './liveData'
 
 export interface ComputedDueItem {
   id: string
@@ -40,8 +42,11 @@ export interface ComputedReceipt extends SeedReceipt {
 
 export interface ComputedFeeRow extends SeedFeeItem {
   nextPrice?: number
+  /** Kỳ bắt đầu áp dụng giá mới, dạng MM/yyyy */
+  nextPriceFrom?: string
   expectedPerPeriod: number | null
-  displayStatus: 'Đang áp dụng' | 'Ngừng áp dụng' | 'Từ kỳ 12'
+  /** Chữ hiển thị trong nhãn trạng thái, ví dụ "Đang áp dụng" hoặc "Áp dụng từ 01/2027". */
+  displayStatus: string
   statusTone: 'success' | 'neutral' | 'info'
 }
 
@@ -51,8 +56,9 @@ export interface ComputedCampaignRow {
   name: string
   fromDate: string
   toDate: string
-  participatingCount: number
-  totalCollected: number
+  /** null khi chưa có dữ liệu (backend chưa có API ghi nhận đóng góp) */
+  participatingCount: number | null
+  totalCollected: number | null
   open: boolean
 }
 
@@ -68,6 +74,9 @@ export type DrawerState =
   | { type: 'fee'; feeKey: string | null; feeName: string; feePrice: number | null }
   | { type: 'donate'; campaignIndex: number }
   | { type: 'campaign' }
+  | { type: 'account' }
+  /** Mật khẩu tạm vừa cấp: hiện trong ngăn để người quản trị chép lại, không tự biến mất. */
+  | { type: 'tempPassword'; username: string; password: string }
   | null
 
 export interface BlueMoonContextValue {
@@ -79,6 +88,9 @@ export interface BlueMoonContextValue {
   campaigns: ComputedCampaignRow[]
   accounts: ComputedAccountRow[]
   auditLogs: SeedAuditEntry[]
+  /** true = khoản thu, đợt đóng góp, tài khoản, nhật ký lấy từ backend; false = dữ liệu mẫu (demo) */
+  liveMode: boolean
+  liveStatus: Record<'fees' | 'campaigns' | 'accounts' | 'auditLogs', SectionState>
   totalAreaM2: number
   dueCurrentPeriod: number
   paidCurrentPeriod: number
@@ -118,6 +130,7 @@ export interface BlueMoonContextValue {
   openFeeDrawer: (feeKey: string | null, feeName: string, feePrice: number | null) => void
   openDonateDrawer: (campaignIndex: number) => void
   openCampaignDrawer: () => void
+  openAccountDrawer: () => void
   closeDrawer: () => void
   collectReceipt: (params: {
     apartmentCode: string
@@ -127,11 +140,27 @@ export interface BlueMoonContextValue {
   }) => void
   cancelReceipt: (receiptNumber: string, reason: string) => void
   remindApartment: (apartmentCode: string) => void
-  saveFee: (params: { key: string | null; name: string; unitPrice: number }) => Promise<void>
+  /**
+   * 'saved': đã lưu và đóng ngăn. 'confirm': backend cần xác nhận vì giá ngoài khung,
+   * gọi lại với confirmPriceWarning = true. 'error': đã báo lỗi, giữ ngăn mở.
+   */
+  saveFee: (params: {
+    key: string | null
+    name: string
+    unitPrice: number
+    confirmPriceWarning?: boolean
+  }) => Promise<'saved' | 'confirm' | 'error'>
   recordDonation: (params: { campaignIndex: number; apartmentCode: string; amount: number }) => void
   createCampaign: (params: { name: string; endDate: string }) => Promise<void>
-  toggleAccount: (username: string) => void
-  resetAccountPassword: (username: string) => void
+  toggleAccount: (username: string) => Promise<void>
+  resetAccountPassword: (username: string) => Promise<void>
+  /** Tạo tài khoản; true nếu đã tạo (ngăn đã đóng), false nếu lỗi (đã báo, giữ ngăn mở). */
+  createAccount: (params: {
+    fullName: string
+    username: string
+    role: UserRole
+    password: string
+  }) => Promise<boolean>
   isAccountEnabled: (username: string) => boolean
 }
 

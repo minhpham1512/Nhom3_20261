@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
-import { BILLING_MONTHS, type PaymentMethod } from '../features/bluemoon/seed'
+import { BILLING_MONTHS, ROLE_LABELS, type PaymentMethod } from '../features/bluemoon/seed'
+import type { UserRole } from '@shared'
 import {
   useBlueMoon,
   type ComputedCampaignRow,
@@ -9,6 +10,7 @@ import {
   type ComputedReceipt,
 } from '../features/bluemoon/useBlueMoon'
 import { formatMoney } from '../features/bluemoon/format'
+import { firstDayOfNextMonthIso, isoToDisplay, isoToPeriod, todayIso } from '../features/bluemoon/liveData'
 import { StatusBadge } from './BlueMoonUI'
 import { cn } from '../lib/cn'
 
@@ -453,27 +455,79 @@ const FeeDrawerContent: React.FC<{
   initialPrice: number | null
   onClose: () => void
 }> = ({ feeKey, initialName, initialPrice, onClose }) => {
-  const { totalAreaM2, saveFee } = useBlueMoon()
+  const { totalAreaM2, saveFee, liveMode, fees } = useBlueMoon()
   const isNew = !feeKey
 
   const [name, setName] = useState(initialName)
   const [priceStr, setPriceStr] = useState(initialPrice ? String(initialPrice) : '')
   const [saving, setSaving] = useState(false)
+  // Người dùng đã xác nhận vẫn dùng đơn giá ngoài khung.
+  const [confirmed, setConfirmed] = useState(false)
+  // Backend yêu cầu xác nhận dù form chưa thấy giá ngoài khung (khung ở backend có thể khác).
+  const [serverAsksConfirm, setServerAsksConfirm] = useState(false)
 
   const parsedPrice = Number.parseInt(priceStr.replace(/\D/g, ''), 10) || 0
-  const priceOk = parsedPrice >= 2500 && parsedPrice <= 16500
+  const inRange = parsedPrice >= 2500 && parsedPrice <= 16500
+  // Dữ liệu thật làm theo backend: khung giá chỉ áp cho phí dịch vụ, vượt khung thì cần xác nhận.
+  // Khoản mới tạo ở đây là "khoản thu khác" nên không bị giới hạn khung.
+  const category = isNew ? 'OTHER' : fees.find((f) => f.key === feeKey)?.category
+  const rangeApplies = !liveMode || category === 'SERVICE_FEE'
+  const needsConfirm = liveMode && ((rangeApplies && parsedPrice > 0 && !inRange) || serverAsksConfirm)
+  const priceOk = liveMode ? parsedPrice > 0 && (!needsConfirm || confirmed) : inRange
   const nameOk = !isNew || name.trim().length > 1
   const canSave = priceOk && nameOk && !saving
+
+  const changePrice = (value: string) => {
+    setPriceStr(value)
+    setConfirmed(false)
+    setServerAsksConfirm(false)
+  }
 
   const handleSave = async () => {
     if (!canSave) return
     setSaving(true)
     try {
-      await saveFee({ key: feeKey, name, unitPrice: parsedPrice })
+      const result = await saveFee({
+        key: feeKey,
+        name,
+        unitPrice: parsedPrice,
+        confirmPriceWarning: needsConfirm && confirmed,
+      })
+      if (result === 'confirm') {
+        setServerAsksConfirm(true)
+        setConfirmed(false)
+      }
     } finally {
       setSaving(false)
     }
   }
+
+  const priceHint = !priceStr
+    ? rangeApplies
+      ? 'Khung cho phép 2.500 – 16.500 đ/m².'
+      : 'Nhập đơn giá theo đ/m².'
+    : liveMode
+      ? parsedPrice <= 0
+        ? 'Đơn giá phải lớn hơn 0.'
+        : needsConfirm
+          ? 'Đơn giá phí dịch vụ nằm ngoài khung 2.500 – 16.500 đ/m². Kiểm tra lại hoặc xác nhận bên dưới.'
+          : rangeApplies
+            ? 'Khung cho phép 2.500 – 16.500 đ/m².'
+            : 'Nhập đơn giá theo đ/m².'
+      : inRange
+        ? 'Khung cho phép 2.500 – 16.500 đ/m².'
+        : 'Đơn giá phải trong khung 2.500 – 16.500 đ/m².'
+  const hintTone = !priceStr
+    ? 'normal'
+    : liveMode
+      ? parsedPrice <= 0
+        ? 'danger'
+        : needsConfirm
+          ? 'warning'
+          : 'normal'
+      : inRange
+        ? 'normal'
+        : 'danger'
 
   return (
     <>
@@ -497,28 +551,50 @@ const FeeDrawerContent: React.FC<{
             type="text"
             inputMode="numeric"
             value={priceStr}
-            onChange={(e) => setPriceStr(e.target.value.replace(/[^\d.]/g, ''))}
+            onChange={(e) => changePrice(e.target.value.replace(/[^\d.]/g, ''))}
             className={cn(
               'h-[38px] rounded-[10px] border bg-transparent px-[12px] text-[14px] font-normal text-[var(--text-primary)]',
-              priceStr && !priceOk ? 'border-[var(--danger-btn)]' : 'border-[var(--line-input)]',
+              hintTone === 'danger'
+                ? 'border-[var(--danger-btn)]'
+                : hintTone === 'warning'
+                  ? 'border-[var(--warning-text)]'
+                  : 'border-[var(--line-input)]',
             )}
           />
           <span
             className={cn(
               'text-[12px] font-normal',
-              priceStr && !priceOk ? 'text-[var(--danger-text)]' : 'text-[var(--text-secondary)]',
+              hintTone === 'danger'
+                ? 'text-[var(--danger-text)]'
+                : hintTone === 'warning'
+                  ? 'text-[var(--warning-text)]'
+                  : 'text-[var(--text-secondary)]',
             )}
           >
-            {priceStr && !priceOk
-              ? 'Đơn giá phải trong khung 2.500 – 16.500 đ/m².'
-              : 'Khung cho phép 2.500 – 16.500 đ/m².'}
+            {priceHint}
           </span>
         </label>
 
+        {needsConfirm && parsedPrice > 0 && (
+          <label className="flex items-start gap-[10px] rounded-[10px] border border-[var(--warning-text)] px-[14px] py-[12px] text-[13px] leading-[19px] text-[var(--text-primary)]">
+            <input
+              type="checkbox"
+              checked={confirmed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+              className="mt-[2px] h-[16px] w-[16px] shrink-0 accent-[var(--primary)]"
+            />
+            <span>
+              Tôi đã kiểm tra, vẫn dùng đơn giá {parsedPrice.toLocaleString('vi-VN')} đ/m² cho kỳ sau.
+            </span>
+          </label>
+        )}
+
         <div className="rounded-[10px] bg-[var(--bg-page)] px-[14px] py-[12px] text-[13px] leading-[19px] text-[var(--text-secondary-strong)]">
-          {priceOk
-            ? `Áp dụng từ kỳ 12/2026. Dự kiến mỗi kỳ: ${formatMoney(parsedPrice * totalAreaM2)} cho 96 căn. Kỳ 11 giữ nguyên.`
-            : 'Nhập đơn giá để xem số tiền dự kiến mỗi kỳ.'}
+          {liveMode
+            ? `Áp dụng từ kỳ ${isoToPeriod(firstDayOfNextMonthIso())}. Kỳ đang thu giữ nguyên đơn giá cũ.`
+            : priceOk
+              ? `Áp dụng từ kỳ 12/2026. Dự kiến mỗi kỳ: ${formatMoney(parsedPrice * totalAreaM2)} cho 96 căn. Kỳ 11 giữ nguyên.`
+              : 'Nhập đơn giá để xem số tiền dự kiến mỗi kỳ.'}
         </div>
       </div>
 
@@ -659,7 +735,7 @@ function isValidDdMmYyyy(value: string): boolean {
 }
 
 const CampaignDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { createCampaign } = useBlueMoon()
+  const { createCampaign, liveMode } = useBlueMoon()
   const [name, setName] = useState('')
   const [endDate, setEndDate] = useState('')
   const [saving, setSaving] = useState(false)
@@ -702,7 +778,7 @@ const CampaignDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
         </label>
 
         <p className="m-0 text-[12px] text-[var(--text-secondary)]">
-          Đợt mở từ hôm nay 16/11/2026. Đóng góp là tự nguyện, không tính vào công nợ.
+          Đợt mở từ hôm nay {liveMode ? isoToDisplay(todayIso()) : '16/11/2026'}. Đóng góp là tự nguyện, không tính vào công nợ.
         </p>
       </div>
 
@@ -726,6 +802,156 @@ const CampaignDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
           )}
         >
           Tạo đợt
+        </button>
+      </div>
+    </>
+  )
+}
+
+const INPUT_CLASS =
+  'h-[38px] rounded-[10px] border border-[var(--line-input)] bg-transparent px-[12px] text-[14px] font-normal text-[var(--text-primary)]'
+const LABEL_CLASS = 'flex flex-col gap-[6px] text-[13px] font-semibold text-[var(--text-primary)]'
+
+const AccountDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { createAccount } = useBlueMoon()
+  const [fullName, setFullName] = useState('')
+  const [username, setUsername] = useState('')
+  const [role, setRole] = useState<UserRole>('KE_TOAN')
+  const [password, setPassword] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  // Cùng luật với backend (auth.schema.ts). Người dùng sẽ phải đổi mật khẩu này ở lần đăng nhập đầu.
+  const usernameOk = /^\S{3,50}$/.test(username.trim())
+  const passwordOk = password.length >= 8 && /\p{L}/u.test(password) && /\d/.test(password)
+  const ok = fullName.trim().length > 0 && usernameOk && passwordOk && !saving
+
+  const handleSubmit = async () => {
+    if (!ok) return
+    setSaving(true)
+    try {
+      await createAccount({ fullName, username, role, password })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="flex-1 space-y-[16px] overflow-y-auto px-[20px] pt-[18px] pb-[28px]">
+        <label className={LABEL_CLASS}>
+          Họ tên
+          <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="ví dụ: Nguyễn Thu Hà" className={INPUT_CLASS} />
+        </label>
+
+        <label className={LABEL_CLASS}>
+          Tên đăng nhập
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="ví dụ: ketoan02"
+            autoComplete="off"
+            className={INPUT_CLASS}
+          />
+          <span className={cn('text-[12px] font-normal', username && !usernameOk ? 'text-[var(--danger-text)]' : 'text-[var(--text-secondary)]')}>
+            3 – 50 ký tự, không có dấu cách.
+          </span>
+        </label>
+
+        <label className={LABEL_CLASS}>
+          Vai trò
+          <select value={role} onChange={(e) => setRole(e.target.value as UserRole)} className={INPUT_CLASS}>
+            {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABELS[r]}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className={LABEL_CLASS}>
+          Mật khẩu ban đầu
+          <input
+            type="text"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="new-password"
+            className={INPUT_CLASS}
+          />
+          <span className={cn('text-[12px] font-normal', password && !passwordOk ? 'text-[var(--danger-text)]' : 'text-[var(--text-secondary)]')}>
+            Tối thiểu 8 ký tự, có cả chữ và số. Người dùng phải đổi ở lần đăng nhập đầu.
+          </span>
+        </label>
+      </div>
+
+      <div className="flex shrink-0 gap-[8px] border-t border-[var(--line-divider)] px-[20px] py-[14px]">
+        <button
+          type="button"
+          onClick={onClose}
+          className="h-[42px] rounded-[10px] border border-[var(--line-input)] bg-[var(--bg-surface)] px-[14px] text-[14px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-button-hover)]"
+        >
+          Hủy
+        </button>
+        <button
+          type="button"
+          disabled={!ok}
+          onClick={handleSubmit}
+          className={cn(
+            'h-[42px] flex-1 rounded-[10px] border-0 text-[15px] font-semibold text-white',
+            !ok ? 'cursor-not-allowed bg-[var(--primary-disabled)]' : 'bg-[var(--primary)] hover:bg-[var(--primary-hover)]',
+          )}
+        >
+          Tạo tài khoản
+        </button>
+      </div>
+    </>
+  )
+}
+
+const TempPasswordDrawerContent: React.FC<{ username: string; password: string; onClose: () => void }> = ({
+  username,
+  password,
+  onClose,
+}) => {
+  const [copied, setCopied] = useState(false)
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(password)
+      setCopied(true)
+    } catch {
+      setCopied(false) // trình duyệt chặn clipboard: người dùng vẫn chép tay được
+    }
+  }
+
+  return (
+    <>
+      <div className="flex-1 space-y-[16px] overflow-y-auto px-[20px] pt-[18px] pb-[28px]">
+        <p className="m-0 text-[14px] leading-[21px] text-[var(--text-primary)]">
+          Mật khẩu tạm cho <strong>{username}</strong>. Gửi cho người dùng qua kênh riêng; họ phải đổi mật khẩu ngay khi đăng nhập.
+        </p>
+        <div className="flex items-center gap-[8px]">
+          <code className="flex h-[44px] flex-1 items-center rounded-[10px] border border-[var(--line-input)] bg-[var(--bg-page)] px-[14px] font-mono text-[18px] tracking-[1px] text-[var(--text-primary)] select-all">
+            {password}
+          </code>
+          <button
+            type="button"
+            onClick={copy}
+            className="h-[44px] rounded-[10px] border border-[var(--line-input)] bg-[var(--bg-surface)] px-[14px] text-[14px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-button-hover)]"
+          >
+            {copied ? 'Đã chép' : 'Chép'}
+          </button>
+        </div>
+        <p className="m-0 text-[12px] text-[var(--text-secondary)]">Đóng ngăn này thì không xem lại được mật khẩu.</p>
+      </div>
+
+      <div className="flex shrink-0 border-t border-[var(--line-divider)] px-[20px] py-[14px]">
+        <button
+          type="button"
+          onClick={onClose}
+          className="h-[42px] flex-1 rounded-[10px] border-0 bg-[var(--primary)] text-[15px] font-semibold text-white hover:bg-[var(--primary-hover)]"
+        >
+          Xong
         </button>
       </div>
     </>
@@ -791,6 +1017,21 @@ export const AppDrawer: React.FC = () => {
     kicker = 'Đợt đóng góp'
     title = 'Tạo đợt mới'
     body = <CampaignDrawerContent key="new-camp" onClose={closeDrawer} />
+  } else if (drawer.type === 'account') {
+    kicker = 'Tài khoản'
+    title = 'Thêm tài khoản'
+    body = <AccountDrawerContent key="new-account" onClose={closeDrawer} />
+  } else if (drawer.type === 'tempPassword') {
+    kicker = 'Cấp mật khẩu tạm'
+    title = drawer.username
+    body = (
+      <TempPasswordDrawerContent
+        key={drawer.password}
+        username={drawer.username}
+        password={drawer.password}
+        onClose={closeDrawer}
+      />
+    )
   }
 
   return (

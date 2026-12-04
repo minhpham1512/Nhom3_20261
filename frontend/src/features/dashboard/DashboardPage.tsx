@@ -230,6 +230,9 @@ export const DashboardPage: React.FC = () => {
   const displayName = user?.fullName || 'Quản trị viên'
   const roleSubtitle = `${isBqt ? 'Ban quản trị' : user ? ROLE_LABELS[user.role] : 'Kế toán'} · BQT BlueMoon`
 
+  // Đợt đang mở đầu tiên; dữ liệu thật có thể chưa có đợt nào.
+  const featuredCampaign = campaigns.find((c) => c.open) ?? campaigns[0]
+
   const upcomingCards = [
     isBqt
       ? {
@@ -248,8 +251,13 @@ export const DashboardPage: React.FC = () => {
         },
     {
       icon: HandHeart,
-      title: campaigns[0].name,
-      sub: `Kết thúc ${campaigns[0].toDate.slice(0, 5)} · ${campaigns[0].participatingCount}/96 căn`,
+      title: featuredCampaign ? featuredCampaign.name : 'Đợt đóng góp',
+      sub: featuredCampaign
+        ? `Kết thúc ${featuredCampaign.toDate.slice(0, 5)}` +
+          (featuredCampaign.participatingCount === null
+            ? ''
+            : ` · ${featuredCampaign.participatingCount}/96 căn`)
+        : 'Chưa có đợt nào đang mở',
       tintClass: 'bg-[var(--kpi-success-bg)] text-[var(--kpi-success-ink)]',
       onClick: () => navigate('/campaigns'),
     },

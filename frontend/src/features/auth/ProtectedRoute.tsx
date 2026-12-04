@@ -2,6 +2,7 @@ import React from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import type { UserRole } from '@shared'
 import { useAuth } from './useAuth'
+import { ROLE_LABELS } from '../bluemoon/seed'
 
 interface ProtectedRouteProps {
   allowedRoles?: UserRole[]
@@ -39,7 +40,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) 
           403 · Không có quyền truy cập
         </h2>
         <p className="mt-2 text-[14px] text-[var(--text-secondary)]">
-          Tài khoản vai trò ({user.role}) không được phân quyền vào trang này.
+          Vai trò {ROLE_LABELS[user.role]} không được phân quyền vào trang này.
         </p>
       </div>
     )

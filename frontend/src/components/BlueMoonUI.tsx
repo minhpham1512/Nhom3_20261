@@ -255,3 +255,33 @@ export const ToastNotification: React.FC<{ message: string | null }> = ({ messag
     </div>
   )
 }
+
+/** Dòng thông báo trong thẻ khi đang tải, lỗi, không có quyền hoặc chưa có dữ liệu. */
+export const SectionNotice: React.FC<{
+  state?: { loading: boolean; error: string | null; forbidden: boolean }
+  forbiddenText?: string
+  empty?: boolean
+  emptyText?: string
+}> = ({ state, forbiddenText, empty, emptyText = 'Chưa có dữ liệu.' }) => {
+  const text = state?.forbidden
+    ? forbiddenText
+    : state?.loading
+      ? 'Đang tải…'
+      : state?.error
+        ? state.error
+        : empty
+          ? emptyText
+          : null
+  if (!text) return null
+  return (
+    <p
+      role={state?.error ? 'alert' : 'status'}
+      className={cn(
+        'm-0 px-[18px] py-[28px] text-center text-[14px]',
+        state?.error && !state.forbidden ? 'text-[var(--danger-text)]' : 'text-[var(--text-secondary)]',
+      )}
+    >
+      {text}
+    </p>
+  )
+}

@@ -157,6 +157,9 @@
     --danger-panel-bg: rgba(255, 107, 107, 0.12);
     --danger-btn: #D93F33;
 
+    /* Vạch "1 kỳ" ở trang Công nợ: màu sáng #B9CDF1 quá chói trên nền tối (theo thiết kế bản tối). */
+    --aging-1: #3B5FAE;
+
     --banner-bg: linear-gradient(105deg, #1A4FBA 0%, #2563C9 55%, #3FA9E0 100%);
     --chart-service: #3B76EF;
     --chart-mgmt: #71DDB1;
@@ -233,6 +236,12 @@
   html[data-theme="dark"] input,
   html[data-theme="dark"] textarea {
     background-color: transparent;
+  }
+
+  /* Danh sách lựa chọn của <select> do trình duyệt vẽ: tô theo nền tối để chữ không bị chìm. */
+  html[data-theme="dark"] select option {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
   }
 
   /* Custom scrollbar themed from palette */
