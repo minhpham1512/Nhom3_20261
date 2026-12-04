@@ -285,3 +285,10 @@ export const SectionNotice: React.FC<{
     </p>
   )
 }
+
+/** Vòng xoay nhỏ trong khung nội dung khi file JS của trang đang tải. */
+export const PageLoading: React.FC = () => (
+  <div className="flex h-[240px] items-center justify-center" role="status" aria-label="Đang tải trang">
+    <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-[var(--primary)] border-t-transparent" />
+  </div>
+)

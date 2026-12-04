@@ -7,8 +7,13 @@ import { LoginPage } from '../features/auth/LoginPage'
 import { ForceChangePasswordPage } from '../features/auth/ForceChangePasswordPage'
 import { AuthLayout } from '../layouts/AuthLayout'
 import { MainLayout } from '../layouts/MainLayout'
-import { HouseholdDetailPage } from '../features/households/HouseholdDetailPage'
 import { appRoutes } from './routes'
+import { lazyPage } from './lazyPage'
+
+const householdDetailPage = lazyPage(
+  () => import('../features/households/HouseholdDetailPage'),
+  'HouseholdDetailPage',
+)
 
 export function App() {
   return (
@@ -46,7 +51,7 @@ export function App() {
                       />
                     }
                   >
-                    <Route path="/households/:apartmentCode" element={<HouseholdDetailPage />} />
+                    <Route path="/households/:apartmentCode" element={householdDetailPage} />
                   </Route>
                 </Route>
               </Route>

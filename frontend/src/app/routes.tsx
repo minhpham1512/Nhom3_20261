@@ -11,15 +11,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import type { UserRole } from '@shared'
-import { DashboardPage } from '../features/dashboard/DashboardPage'
-import { LedgerPage } from '../features/ledger/LedgerPage'
-import { ReceiptsPage } from '../features/receipts/ReceiptsPage'
-import { DebtsPage } from '../features/debts/DebtsPage'
-import { FeesPage } from '../features/fees/FeesPage'
-import { CampaignsPage } from '../features/campaigns/CampaignsPage'
-import { HouseholdsPage } from '../features/households/HouseholdsPage'
-import { ReportsPage } from '../features/reports/ReportsPage'
-import { UsersPage } from '../features/users/UsersPage'
+import { lazyPage } from './lazyPage'
 
 export type NavGroupHeader = 'THU PHÍ & TÀI CHÍNH' | 'VẬN HÀNH & DỮ LIỆU' | 'QUẢN TRỊ'
 
@@ -38,7 +30,7 @@ export const appRoutes: AppRoute[] = [
     path: '/dashboard',
     title: 'Tổng quan',
     icon: LayoutDashboard,
-    element: <DashboardPage />,
+    element: lazyPage(() => import('../features/dashboard/DashboardPage'), 'DashboardPage'),
   },
   {
     path: '/ledger',
@@ -46,7 +38,7 @@ export const appRoutes: AppRoute[] = [
     icon: BookOpen,
     category: 'THU PHÍ & TÀI CHÍNH',
     roles: ['ADMIN', 'KE_TOAN', 'TRUONG_BQT'],
-    element: <LedgerPage />,
+    element: lazyPage(() => import('../features/ledger/LedgerPage'), 'LedgerPage'),
   },
   {
     path: '/receipts',
@@ -54,7 +46,7 @@ export const appRoutes: AppRoute[] = [
     icon: Receipt,
     category: 'THU PHÍ & TÀI CHÍNH',
     roles: ['ADMIN', 'KE_TOAN', 'TRUONG_BQT'],
-    element: <ReceiptsPage />,
+    element: lazyPage(() => import('../features/receipts/ReceiptsPage'), 'ReceiptsPage'),
   },
   {
     path: '/debts',
@@ -63,7 +55,7 @@ export const appRoutes: AppRoute[] = [
     category: 'THU PHÍ & TÀI CHÍNH',
     badgeTone: 'warn',
     roles: ['ADMIN', 'KE_TOAN', 'TRUONG_BQT'],
-    element: <DebtsPage />,
+    element: lazyPage(() => import('../features/debts/DebtsPage'), 'DebtsPage'),
   },
   {
     path: '/fees',
@@ -71,7 +63,7 @@ export const appRoutes: AppRoute[] = [
     icon: ListChecks,
     category: 'THU PHÍ & TÀI CHÍNH',
     roles: ['ADMIN', 'KE_TOAN', 'TRUONG_BQT'],
-    element: <FeesPage />,
+    element: lazyPage(() => import('../features/fees/FeesPage'), 'FeesPage'),
   },
   {
     path: '/campaigns',
@@ -79,7 +71,7 @@ export const appRoutes: AppRoute[] = [
     icon: HeartHandshake,
     category: 'THU PHÍ & TÀI CHÍNH',
     roles: ['ADMIN', 'KE_TOAN', 'TRUONG_BQT'],
-    element: <CampaignsPage />,
+    element: lazyPage(() => import('../features/campaigns/CampaignsPage'), 'CampaignsPage'),
   },
   {
     path: '/households',
@@ -87,14 +79,14 @@ export const appRoutes: AppRoute[] = [
     icon: Users,
     category: 'VẬN HÀNH & DỮ LIỆU',
     roles: ['ADMIN', 'KE_TOAN', 'CAN_BO_CU_DAN', 'TRUONG_BQT'],
-    element: <HouseholdsPage />,
+    element: lazyPage(() => import('../features/households/HouseholdsPage'), 'HouseholdsPage'),
   },
   {
     path: '/reports',
     title: 'Báo cáo',
     icon: ChartColumn,
     category: 'VẬN HÀNH & DỮ LIỆU',
-    element: <ReportsPage />,
+    element: lazyPage(() => import('../features/reports/ReportsPage'), 'ReportsPage'),
   },
   {
     path: '/users',
@@ -102,7 +94,7 @@ export const appRoutes: AppRoute[] = [
     icon: ShieldCheck,
     category: 'QUẢN TRỊ',
     roles: ['ADMIN', 'TRUONG_BQT'],
-    element: <UsersPage />,
+    element: lazyPage(() => import('../features/users/UsersPage'), 'UsersPage'),
   },
 ]
 
