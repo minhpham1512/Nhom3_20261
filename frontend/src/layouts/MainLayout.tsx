@@ -1,257 +1,222 @@
 import React, { useState } from 'react'
-import { Outlet, NavLink, useLocation } from 'react-router-dom'
-import { useAuth } from '../features/auth/AuthContext'
-import {
-  Building2,
-  LogOut,
-  Menu,
-  X,
-  ChevronRight,
-} from 'lucide-react'
-import type { UserRole } from '@shared'
-import { appRoutes, canAccess, type AppRoute } from '../app/routes'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { KeyRound, LogOut, Menu, Moon, Sun, X } from 'lucide-react'
+import { useAuth } from '../features/auth/useAuth'
+import { useTheme } from '../features/theme/useTheme'
+import { useBlueMoon } from '../features/bluemoon/useBlueMoon'
+import { ROLE_LABELS } from '../features/bluemoon/seed'
+import { currentPeriodHeader } from '../features/bluemoon/liveData'
+import { appRoutes, canAccess, type NavGroupHeader } from '../app/routes'
+import { AppDrawer } from '../components/AppDrawer'
+import { ToastNotification } from '../components/BlueMoonUI'
 import { cn } from '../lib/cn'
 
-const roleLabels: Record<UserRole, { label: string; bg: string; text: string; border: string }> = {
-  ADMIN: {
-    label: 'Quản trị viên',
-    bg: 'bg-purple-500/10',
-    text: 'text-purple-400',
-    border: 'border-purple-500/30',
-  },
-  KE_TOAN: {
-    label: 'Kế toán BQT',
-    bg: 'bg-emerald-500/10',
-    text: 'text-emerald-400',
-    border: 'border-emerald-500/30',
-  },
-  CAN_BO_CU_DAN: {
-    label: 'Cán bộ cư dân',
-    bg: 'bg-sky-500/10',
-    text: 'text-sky-400',
-    border: 'border-sky-500/30',
-  },
-  TRUONG_BQT: {
-    label: 'Trưởng BQT',
-    bg: 'bg-amber-500/10',
-    text: 'text-amber-400',
-    border: 'border-amber-500/30',
-  },
-}
+const GROUP_ORDER: Array<NavGroupHeader | undefined> = [
+  undefined,
+  'THU PHÍ & TÀI CHÍNH',
+  'VẬN HÀNH & DỮ LIỆU',
+  'QUẢN TRỊ',
+]
 
 export const MainLayout: React.FC = () => {
   const { user, logout } = useAuth()
-  const location = useLocation()
+  const { theme, toggleTheme } = useTheme()
+  const { countPartial, countUnpaid, overdueHouseholds, toast, closeDrawer, liveMode } = useBlueMoon()
+  const navigate = useNavigate()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
-  const visibleNavItems = appRoutes.filter((route) => canAccess(route, user?.role))
+  const visibleRoutes = appRoutes.filter((r) => canAccess(r, user?.role))
+  const grouped = GROUP_ORDER.map((header) => ({
+    header,
+    items: visibleRoutes.filter((r) => r.category === header),
+  })).filter((g) => g.items.length > 0)
 
-  // Find active route for header title/breadcrumbs
-  const currentRoute =
-    visibleNavItems.find((r) => r.path === location.pathname) ||
-    appRoutes.find((r) => r.path === location.pathname)
+  const getBadgeForPath = (path: string): string | undefined => {
+    if (path === '/ledger') return String(countPartial + countUnpaid)
+    if (path === '/debts') return String(overdueHouseholds.length)
+    return undefined
+  }
 
-  // Categories list in preferred order
-  const categories: Array<AppRoute['category']> = [
-    'TỔNG QUAN',
-    'QUẢN LÝ CƯ DÂN',
-    'TÀI CHÍNH & THU PHÍ',
-    'BÁO CÁO & HỆ THỐNG',
-  ]
+  const handleLogout = async () => {
+    closeDrawer()
+    await logout()
+    navigate('/login', { replace: true })
+  }
 
-  // Group items by category
-  const groupedRoutes = categories.map((cat) => ({
-    category: cat,
-    items: visibleNavItems.filter((item) => (item.category || 'TỔNG QUAN') === cat),
-  })).filter((group) => group.items.length > 0)
+  const sidebarContent = (
+    <div className="flex h-full flex-col overflow-y-auto px-[18px] pt-[28px] pb-[22px]">
+      <div className="mb-[14px] flex h-[44px] items-center justify-between px-[10px]">
+        <div className="flex items-center gap-[10px]">
+          <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-[#1A4EBA]">
+            <Moon className="h-[18px] w-[18px] text-white" />
+          </span>
+          <span className="text-[19px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+            BlueMoon
+          </span>
+        </div>
 
-  // User initials
-  const initials = user?.fullName
-    ? user.fullName
-        .split(' ')
-        .filter(Boolean)
-        .slice(-2)
-        .map((n) => n[0].toUpperCase())
-        .join('')
-    : 'BM'
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-label="Đóng menu"
+          className="flex h-8 w-8 items-center justify-center rounded-[8px] border-0 bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface-subtle)] lg:hidden"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
 
-  const roleConfig = user?.role ? roleLabels[user.role] : roleLabels.ADMIN
+      <div className="flex flex-col">
+        {grouped.map((group) => (
+          <div key={group.header ?? 'top'} className="flex flex-col gap-[4px]">
+            {group.header && (
+              <p className="mx-[14px] mt-[16px] mb-[4px] text-[12px] font-semibold tracking-[0.04em] uppercase text-[var(--text-muted)]">
+                {group.header}
+              </p>
+            )}
+            {group.items.map((item) => {
+              const Icon = item.icon
+              const badge = getBadgeForPath(item.path)
+              const isWarn = item.badgeTone === 'warn'
+              return (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  onClick={() => {
+                    closeDrawer()
+                    setMobileMenuOpen(false)
+                  }}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex h-[46px] items-center gap-[14px] rounded-[12px] px-[14px] text-[15px] no-underline transition-[background-color] duration-150 hover:no-underline',
+                      isActive
+                        ? 'bg-[#1A4EBA] font-semibold text-white hover:bg-[#1A4EBA] hover:text-white'
+                        : 'bg-transparent font-normal text-[var(--text-nav)] hover:bg-[var(--bg-surface-subtle)] hover:text-[var(--text-nav)]',
+                    )
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <Icon className="h-[20px] w-[20px] shrink-0" />
+                      <span className="flex-1 whitespace-nowrap">{item.title}</span>
+                      {badge && (
+                        <span
+                          className={cn(
+                            'rounded-full px-[8px] py-[2px] text-[12px] font-semibold tabular-nums',
+                            isActive
+                              ? 'bg-white/20 text-white'
+                              : isWarn
+                                ? 'bg-[var(--kpi-warning-bg)] text-[var(--kpi-warning-ink)]'
+                                : 'bg-[var(--bg-segmented)] text-[var(--text-secondary)]',
+                          )}
+                        >
+                          {badge}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </NavLink>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+
+      <div className="min-h-[20px] flex-1" />
+
+      <div className="flex flex-col gap-[2px]">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="flex h-[46px] items-center gap-[14px] rounded-[12px] border-0 bg-transparent px-[14px] text-left text-[15px] font-normal text-[var(--text-nav)] transition-[background-color] duration-150 hover:bg-[var(--bg-surface-subtle)]"
+        >
+          {theme === 'dark' ? (
+            <Sun className="h-[20px] w-[20px] shrink-0" />
+          ) : (
+            <Moon className="h-[20px] w-[20px] shrink-0" />
+          )}
+          <span className="whitespace-nowrap">
+            {theme === 'dark' ? 'Giao diện sáng' : 'Giao diện tối'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            closeDrawer()
+            setMobileMenuOpen(false)
+            navigate('/force-change-password')
+          }}
+          className="flex h-[46px] items-center gap-[14px] rounded-[12px] border-0 bg-transparent px-[14px] text-left text-[15px] font-normal text-[var(--text-nav)] transition-[background-color] duration-150 hover:bg-[var(--bg-surface-subtle)]"
+        >
+          <KeyRound className="h-[20px] w-[20px] shrink-0" />
+          <span className="whitespace-nowrap">Đổi mật khẩu</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="flex h-[46px] items-center gap-[14px] rounded-[12px] border-0 bg-transparent px-[14px] text-left text-[15px] font-normal text-[var(--text-nav)] transition-[background-color] duration-150 hover:bg-[var(--logout-hover-bg)] hover:text-[var(--logout-hover-text)]"
+        >
+          <LogOut className="h-[20px] w-[20px] shrink-0" />
+          <span className="whitespace-nowrap">Đăng xuất</span>
+        </button>
+      </div>
+    </div>
+  )
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50 font-sans text-slate-800">
-      {/* Mobile Backdrop */}
+    <div className="flex min-h-screen bg-[var(--bg-page)]">
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm lg:hidden transition-opacity"
           onClick={() => setMobileMenuOpen(false)}
           aria-hidden="true"
+          className="fixed inset-0 z-30 bg-[rgba(20,24,31,.28)] lg:hidden"
         />
       )}
 
-      {/* Sidebar */}
-      <aside
+      <nav
+        aria-label="Điều hướng chính"
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-slate-950 text-white shadow-2xl transition-transform duration-300 ease-in-out lg:static lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-35 h-screen w-[256px] shrink-0 rounded-r-[20px] bg-[var(--bg-surface)] transition-transform duration-200 lg:sticky lg:top-0 lg:translate-x-0',
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full',
         )}
       >
-        {/* Brand Header */}
-        <div className="flex h-18 items-center justify-between border-b border-slate-800/80 px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/30 ring-1 ring-white/20">
-              <Building2 className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <h1 className="text-base font-bold tracking-tight text-white">BlueMoon</h1>
-                <span className="flex h-2 w-2 rounded-full bg-emerald-400 ring-4 ring-emerald-400/20" />
-              </div>
-              <p className="text-xs text-slate-400">QL Thu Phí &amp; Cư Dân</p>
-            </div>
-          </div>
+        {sidebarContent}
+      </nav>
 
-          {/* Close button on mobile */}
-          <button
-            onClick={() => setMobileMenuOpen(false)}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
-            aria-label="Đóng menu"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Navigation grouped */}
-        <nav className="flex-1 space-y-5 overflow-y-auto px-4 py-5 dark-scroll">
-          {groupedRoutes.map((group) => (
-            <div key={group.category} className="space-y-1">
-              <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                {group.category}
-              </p>
-              <div className="space-y-0.5 pt-1">
-                {group.items.map((item) => {
-                  const Icon = item.icon
-                  return (
-                    <NavLink
-                      key={item.path}
-                      to={item.path}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={({ isActive }) =>
-                        cn(
-                          'group relative flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
-                          isActive
-                            ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
-                            : 'text-slate-300 hover:bg-slate-800/80 hover:text-white',
-                        )
-                      }
-                    >
-                      {({ isActive }) => (
-                        <>
-                          <div className="flex items-center gap-3 truncate">
-                            <Icon
-                              className={cn(
-                                'h-4 w-4 shrink-0 transition-transform group-hover:scale-110',
-                                isActive ? 'text-white' : 'text-slate-400 group-hover:text-white',
-                              )}
-                            />
-                            <span className="truncate">{item.title}</span>
-                          </div>
-
-                          {item.badge && (
-                            <span
-                              className={cn(
-                                'shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase',
-                                isActive
-                                  ? 'bg-blue-700/80 text-blue-100'
-                                  : 'bg-slate-800 text-slate-400 border border-slate-700',
-                              )}
-                            >
-                              {item.badge}
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </NavLink>
-                  )
-                })}
-              </div>
-            </div>
-          ))}
-        </nav>
-
-        {/* User Card at bottom */}
-        {user && (
-          <div className="border-t border-slate-800/80 p-4 bg-slate-900/60">
-            <div className="flex items-center gap-3">
-              <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-slate-800 to-slate-700 text-sm font-bold text-blue-400 ring-1 ring-white/10">
-                {initials}
-                <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-emerald-500" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-white">{user.fullName}</p>
-                <div className="mt-0.5 flex items-center gap-1.5">
-                  <span
-                    className={cn(
-                      'inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold',
-                      roleConfig.bg,
-                      roleConfig.text,
-                      roleConfig.border,
-                    )}
-                  >
-                    {roleConfig.label}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </aside>
-
-      {/* Main Content Area */}
-      <div className="flex flex-1 flex-col overflow-hidden">
-        {/* Top Header */}
-        <header className="sticky top-0 z-30 flex h-18 items-center justify-between border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-md sm:px-6">
-          {/* Left: Mobile hamburger & Breadcrumbs */}
-          <div className="flex items-center gap-3">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-[56px] shrink-0 items-center justify-between gap-[16px] px-[28px]">
+          <div className="flex items-center gap-[12px]">
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 lg:hidden"
-              aria-label="Mở danh mục điều hướng"
+              aria-label="Mở menu điều hướng"
+              className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--line-input)] bg-[var(--bg-surface)] text-[var(--text-primary)] lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            {/* Breadcrumb info */}
-            <div className="flex items-center gap-2 text-sm">
-              <div className="hidden items-center gap-1.5 text-slate-600 sm:flex">
-                <Building2 className="h-4 w-4 text-blue-600" />
-                <span className="font-semibold text-slate-800">BlueMoon</span>
-                <ChevronRight className="h-4 w-4 text-slate-400" />
-              </div>
-              <h2 className="font-bold text-slate-900 sm:text-base">
-                {currentRoute?.title || 'Bảng Điều Khiển'}
-              </h2>
-            </div>
+            <span className="flex items-center gap-[8px] text-[13px] text-[var(--text-secondary)]">
+              <span className="h-[8px] w-[8px] shrink-0 rounded-full bg-[#1A4EBA]" />
+              {/* Dữ liệu thật dùng ngày máy; chế độ demo giữ ngày giả của dữ liệu mẫu. */}
+              <span>{liveMode ? currentPeriodHeader() : 'Kỳ 11/2026 · hạn nộp 15/11 · hôm nay 16/11'}</span>
+            </span>
           </div>
 
-          {/* Right actions */}
-          <div className="flex items-center gap-3">
-            {/* Logout button */}
-            <button
-              onClick={() => logout()}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-              title="Đăng xuất khỏi phiên làm việc"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Đăng xuất</span>
-            </button>
-          </div>
+          {user && (
+            <span className="hidden text-[12px] text-[var(--text-muted)] sm:inline">
+              {user.fullName} · {ROLE_LABELS[user.role]}
+            </span>
+          )}
         </header>
 
-        {/* Page Content Viewport */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main className="flex w-full max-w-[1360px] flex-1 flex-col gap-[16px] px-[28px] pt-[22px] pb-[48px]">
           <Outlet />
         </main>
       </div>
+
+      <AppDrawer />
+      <ToastNotification message={toast} />
     </div>
   )
 }

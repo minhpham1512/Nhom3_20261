@@ -2,17 +2,249 @@
 
 @layer base {
   :root {
-    --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-sans: "Poppins", "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Surfaces */
+    --bg-page: #F2F8FD;
+    --bg-surface: #FFFFFF;
+    --bg-surface-subtle: #F1F9FF;
+    --bg-surface-hover-2: #E4F1FD;
+    --bg-surface-button-hover: #EEF4FA;
+    --bg-table-header: #F6FAFD;
+    --bg-segmented: #EDF3F9;
+    --bg-segmented-active: #FFFFFF;
+    --bg-role-segmented: #E3ECF5;
+
+    /* Login surface */
+    --bg-login-field-1: #F1F5F9;
+    --bg-login-field-2: #FFFFFF;
+    --login-heading: #0F172A;
+    --login-sub: #64748B;
+    --login-muted: #94A3B8;
+    --login-divider: #EEF2F6;
+    --login-note-bg: #E8F0FC;
+    --login-note-text: #0E45B7;
+    --x-social-bg: #0F172A;
+
+    /* Brand & primary */
+    --primary: #1A4EBA;
+    --primary-hover: #0E45B7;
+    --primary-tint: #E8F0FC;
+    --primary-text: #1A4EBA;
+    --primary-border: #B9CDF1;
+    --primary-disabled: #9FB6E3;
+
+    /* Text */
+    --text-primary: #14213D;
+    --text-secondary-strong: #3F5568;
+    --text-secondary: #59748A;
+    --text-muted: #6F8BA2;
+    --text-placeholder: #8A91A0;
+    --text-nav: #6E7191;
+
+    /* Borders & lines */
+    --line-divider: #EDF3F9;
+    --line-row: #EEF4FA;
+    --line-card: #E3ECF5;
+    --line-input: #D5D9E0;
+
+    /* Semantic statuses */
+    --success-bg: #E6F4EC;
+    --success-text: #1F7A4D;
+    --kpi-success-bg: #E3F8EF;
+    --kpi-success-ink: #1F8A5E;
+    --warning-bg: #FBF0D9;
+    --warning-text: #8A5300;
+    --kpi-warning-bg: #FDF3DE;
+    --kpi-warning-ink: #A86A00;
+    --danger-bg: #FCE8E6;
+    --danger-text: #B3261E;
+    --danger-panel-bg: #FCEDEB;
+    --danger-btn: #B3261E;
+
+    /* Banner & charts */
+    --banner-bg: #0E45B7;
+    --chart-service: #1A4EBA;
+    --chart-mgmt: #71DDB1;
+    --chart-primary: #1A4EBA;
+    --chart-dot-ring: #FFFFFF;
+    --chart-rem-dot: #C9D8F2;
+    --today-text: #1A4EBA;
+
+    /* Nav logout hover */
+    --logout-hover-bg: #FCEEEC;
+    --logout-hover-text: #C0392B;
+
+    /* Switch / Aging / Progress */
+    --switch-off-bg: #A7AEBB;
+    --switch-knob-bg: #FFFFFF;
+    --aging-1: #B9CDF1;
+    --aging-2: #F2B544;
+    --aging-3: #D93F33;
+    --timeline-done: #1F7A4D;
+    --timeline-partial: #F2B544;
+    --timeline-unpaid: #D93F33;
+    --res-tt: #1A4EBA;
+    --res-tr: #F2B544;
+    --res-tv: #A7AEBB;
+
+    /* Toast */
+    --toast-bg: #14213D;
+    --toast-text: #FFFFFF;
+
+    /* Shadows */
+    --shadow-segmented: 0 1px 2px rgba(20, 33, 61, 0.12);
+    --shadow-login-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06);
+    --shadow-login-primary: 0 10px 24px rgba(26, 78, 186, 0.28);
+    --shadow-login-secondary: 0 1px 2px rgba(15, 23, 42, 0.06), 0 6px 18px rgba(15, 23, 42, 0.06);
+    --shadow-drawer: -16px 0 40px rgba(20, 24, 31, 0.16);
+    --shadow-toast: 0 8px 24px rgba(20, 24, 31, 0.24);
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+
+    --bg-page: #002062;
+    --bg-surface: #0F2D6B;
+    --bg-surface-subtle: #16357A;
+    --bg-surface-hover-2: #1C3D82;
+    --bg-surface-button-hover: #1A3672;
+    --bg-table-header: #14336F;
+    --bg-segmented: #1E3A78;
+    --bg-segmented-active: #26458A;
+    --bg-role-segmented: #24448A;
+
+    --bg-login-field-1: #14336F;
+    --bg-login-field-2: #0F2D6B;
+    --login-heading: #FFFFFF;
+    --login-sub: #A9B4D9;
+    --login-muted: #8F9CC9;
+    --login-divider: #1E3A78;
+    --login-note-bg: #1D3F8A;
+    --login-note-text: #BFD3FF;
+    --x-social-bg: #000000;
+
+    --primary: #1A4EBA;
+    --primary-hover: #0E45B7;
+    --primary-tint: #1D3F8A;
+    --primary-text: #8DB6FF;
+    --primary-border: #3B5FAE;
+    --primary-disabled: #2E4C92;
+
+    --text-primary: #FFFFFF;
+    --text-secondary-strong: #D5DCF5;
+    --text-secondary: #A9B4D9;
+    --text-muted: #8F9CC9;
+    --text-placeholder: #8A91A0;
+    --text-nav: #BDC2F6;
+
+    --line-divider: #1E3A78;
+    --line-row: #1A3672;
+    --line-card: #24448A;
+    --line-input: #2E4C92;
+
+    --success-bg: rgba(113, 221, 177, 0.14);
+    --success-text: #71DDB1;
+    --kpi-success-bg: rgba(113, 221, 177, 0.14);
+    --kpi-success-ink: #71DDB1;
+    --warning-bg: rgba(242, 181, 68, 0.16);
+    --warning-text: #F6C76A;
+    --kpi-warning-bg: rgba(242, 181, 68, 0.16);
+    --kpi-warning-ink: #F6C76A;
+    --danger-bg: rgba(255, 107, 107, 0.16);
+    --danger-text: #FF8A80;
+    --danger-panel-bg: rgba(255, 107, 107, 0.12);
+    --danger-btn: #D93F33;
+
+    /* Vạch "1 kỳ" ở trang Công nợ: màu sáng #B9CDF1 quá chói trên nền tối (theo thiết kế bản tối). */
+    --aging-1: #3B5FAE;
+
+    --banner-bg: linear-gradient(105deg, #1A4FBA 0%, #2563C9 55%, #3FA9E0 100%);
+    --chart-service: #3B76EF;
+    --chart-mgmt: #71DDB1;
+    --chart-primary: #71DDB1;
+    --chart-dot-ring: #0F2D6B;
+    --chart-rem-dot: #24448A;
+    --today-text: #71DDB1;
+
+    --logout-hover-bg: rgba(255, 107, 107, 0.12);
+    --logout-hover-text: #FF8A80;
+
+    --switch-off-bg: #A7AEBB;
+    --switch-knob-bg: #0F2D6B;
+    --timeline-done: #71DDB1;
+
+    --toast-bg: #FFFFFF;
+    --toast-text: #002062;
+  }
+
+  * {
+    box-sizing: border-box;
   }
 
   html {
     font-family: var(--font-sans);
-    scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Custom subtle scrollbar */
+  body {
+    margin: 0;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 1;
+    caret-color: var(--primary-text);
+  }
+
+  ::selection {
+    background-color: #1A4EBA;
+    color: #FFFFFF;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  a:focus-visible {
+    outline: 2px solid #1A4EBA;
+    outline-offset: 2px;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--text-placeholder);
+  }
+
+  html[data-theme="dark"] input,
+  html[data-theme="dark"] textarea {
+    background-color: transparent;
+  }
+
+  /* Danh sách lựa chọn của <select> do trình duyệt vẽ: tô theo nền tối để chữ không bị chìm. */
+  html[data-theme="dark"] select option {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+  }
+
+  /* Custom scrollbar themed from palette */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -21,34 +253,18 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
+    background: var(--line-input);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
-  }
-
-  .dark ::-webkit-scrollbar-thumb,
-  .dark-scroll::-webkit-scrollbar-thumb {
-    background: #334155;
-  }
-  .dark ::-webkit-scrollbar-thumb:hover,
-  .dark-scroll::-webkit-scrollbar-thumb:hover {
-    background: #475569;
+    background: var(--text-muted);
   }
 }
 
-/* Glassmorphism & utilities */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(226, 232, 240, 0.8);
+.font-mono-code {
+  font-family: var(--font-mono);
 }
 
-.glass-panel-dark {
-  background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+.bg-banner-hero {
+  background: var(--banner-bg);
 }
