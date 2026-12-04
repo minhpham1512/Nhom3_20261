@@ -5,10 +5,12 @@ import { getApiErrorBody } from '../../lib/errors'
 import type { AuthResponse, LoginRequest, User } from '@shared'
 import { buildDemoUser } from '../bluemoon/seed'
 import { AuthContext } from './useAuth'
+import { DEMO_AUTH_ENABLED } from './demoMode'
 
 const DEMO_SESSION_KEY = 'bluemoon-demo-user'
 
 function readSavedDemoUser(): User | null {
+  if (!DEMO_AUTH_ENABLED) return null
   try {
     const raw = window.sessionStorage.getItem(DEMO_SESSION_KEY)
     if (!raw) return null
@@ -31,19 +33,18 @@ function writeSavedDemoUser(user: User | null) {
 }
 
 /**
- * Only falls back to demo mode when the backend auth endpoints aren't running or
- * the branch still uses the temporary X-Dev-Role stub (`code === 'UNAUTHORIZED'`).
- * Real credential errors (`INVALID_CREDENTIALS`, `ACCOUNT_LOCKED`, `VALIDATION_ERROR`)
- * are never bypassed.
+ * Chỉ chuyển sang demo khi demo được bật và backend không chạy (không phản hồi, 404, 5xx).
+ * Lỗi đăng nhập thật (`INVALID_CREDENTIALS`, `ACCOUNT_LOCKED`, `VALIDATION_ERROR`)
+ * không bao giờ được bỏ qua.
  */
 function isBackendAuthUnavailable(err: unknown): boolean {
+  if (!DEMO_AUTH_ENABLED) return false
   if (!isAxiosError(err)) return false
   if (!err.response) return true
   const status = err.response.status
   const body = getApiErrorBody(err)
   if (status === 404 || status === 502 || status === 503 || status === 504) return true
   if (status === 500 && !body?.code) return true
-  if (status === 401 && body?.code === 'UNAUTHORIZED') return true
   return false
 }
 

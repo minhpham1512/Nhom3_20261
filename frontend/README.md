@@ -19,6 +19,8 @@ npm run dev     # http://localhost:5173
 
 Mọi request tới `/api/...` được Vite proxy sang backend ở `http://localhost:3000`, nên **backend phải chạy ở cổng 3000** thì mới đăng nhập được. Chưa có backend thì trang `/login` vẫn mở được nhưng không đăng nhập được.
 
+**Chế độ demo (làm giao diện khi chưa bật backend):** tạo file `frontend/.env.local` (chép từ `.env.example`) với dòng `VITE_DEMO_AUTH=true`, rồi chạy lại `npm run dev`. Khi backend không phản hồi, app cho đăng nhập bằng bất kỳ tên nào và dùng dữ liệu mẫu. Chế độ này chỉ chạy với `npm run dev`; bản `npm run build` luôn tắt. File `.env.local` không được commit.
+
 | Lệnh | Tác dụng |
 |---|---|
 | `npm run dev` | Chạy dev server, tự tải lại khi sửa code |

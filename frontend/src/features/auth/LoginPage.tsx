@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { isAxiosError } from 'axios'
 import { Check, Eye, EyeOff, Lock, User } from 'lucide-react'
 import { useAuth } from './useAuth'
+import { DEMO_AUTH_ENABLED } from './demoMode'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
 import { getApiErrorBody, getDetailString } from '../../lib/errors'
 import { cn } from '../../lib/cn'
@@ -57,7 +58,8 @@ export const LoginPage: React.FC = () => {
       return
     }
 
-    if (!isAccountEnabled(cleanUser)) {
+    // Danh sách tài khoản mẫu chỉ có nghĩa ở chế độ demo; tài khoản thật do backend kiểm tra.
+    if (DEMO_AUTH_ENABLED && !isAccountEnabled(cleanUser)) {
       setErrorMsg('Tài khoản đã bị vô hiệu hóa.')
       return
     }
