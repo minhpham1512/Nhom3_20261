@@ -5,6 +5,7 @@ import { auditLogsRouter } from "./modules/audit-logs/audit-logs.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { meRouter } from "./modules/auth/me.routes.js";
 import { campaignsRouter } from "./modules/campaigns/campaigns.routes.js";
+import { householdsRouter, membersRouter } from "./modules/households/households.routes.js";
 import { feesRouter } from "./modules/fees/fees.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 
@@ -45,6 +46,8 @@ app.use("/api/users", usersRouter);
 app.use("/api/audit-logs", auditLogsRouter);
 app.use("/api/fees", feesRouter);
 app.use("/api/contribution-campaigns", campaignsRouter);
+app.use("/api/households", householdsRouter);
+app.use("/api/members", membersRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

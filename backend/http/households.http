@@ -1,0 +1,81 @@
+### Cần extension "REST Client" trong VS Code. Chạy request 0 trước để có cookie bluemoon.sid.
+@baseUrl = http://localhost:3000
+
+### 0. Đăng nhập (admin / Admin@123 từ seed.sql)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "Admin@123"
+}
+
+### 1. Danh sách hộ đang ở (status: DANG_O mặc định | DA_CHUYEN_DI | ALL)
+GET {{baseUrl}}/api/households?page=1&pageSize=20
+
+### 2. Tìm theo mã căn, mã hộ khẩu hoặc tên nhân khẩu, không cần gõ dấu
+GET {{baseUrl}}/api/households?q=tuan
+
+### 3. Lọc đúng một căn
+GET {{baseUrl}}/api/households?apartmentCode=12A05
+
+### 4. Chi tiết hộ kèm nhân khẩu (vai trò KE_TOAN không nhận mảng members)
+GET {{baseUrl}}/api/households/1
+
+### 5. Thêm hộ cùng chủ hộ. Căn đã có hộ đang ở -> 409 APARTMENT_OCCUPIED; CCCD trùng -> 409 DUPLICATE_IDENTITY_NUMBER
+POST {{baseUrl}}/api/households
+Content-Type: application/json
+
+{
+  "apartmentCode": "15B02",
+  "areaM2": 82.5,
+  "moveInDate": "2026-12-01",
+  "headMember": {
+    "fullName": "Trần Văn Bình",
+    "dateOfBirth": "1990-05-20",
+    "gender": "Nam",
+    "identityNumber": "099090000111"
+  }
+}
+
+### 6. Sửa diện tích hoặc ngày chuyển đến (kỳ phải nộp đã lập giữ nguyên số tiền)
+PATCH {{baseUrl}}/api/households/1
+Content-Type: application/json
+
+{
+  "areaM2": 72
+}
+
+### 7. Ngừng quản lý hộ (xóa mềm). Còn khoản chưa nộp đủ -> 409 HOUSEHOLD_HAS_OUTSTANDING_DEBT
+DELETE {{baseUrl}}/api/households/2
+
+### 8. Nhân khẩu trong hộ (chủ hộ đứng đầu)
+GET {{baseUrl}}/api/households/1/members
+
+### 9. Thêm nhân khẩu, kèm biến động CHUYEN_DEN. Từ 14 tuổi bắt buộc có CCCD
+POST {{baseUrl}}/api/households/1/members
+Content-Type: application/json
+
+{
+  "fullName": "Phạm Thị Lan",
+  "dateOfBirth": "1992-08-10",
+  "gender": "Nữ",
+  "identityNumber": "099192000222",
+  "relationshipToHead": "Em",
+  "registrationEvent": {
+    "eventType": "CHUYEN_DEN",
+    "eventDate": "2026-12-02",
+    "note": "Chuyển từ Hà Nội"
+  }
+}
+
+### 10. Chi tiết nhân khẩu
+GET {{baseUrl}}/api/members/1
+
+### 11. Sửa nhân khẩu (không đổi được cờ chủ hộ; identityNumber: null chỉ cho người dưới 14 tuổi)
+PATCH {{baseUrl}}/api/members/2
+Content-Type: application/json
+
+{
+  "fullName": "Ngô Thị Hạnh"
+}
