@@ -24,3 +24,10 @@ export function getDetailString(body: ApiErrorBody | undefined, key: string): st
   const value = details[key]
   return typeof value === 'string' ? value : undefined
 }
+
+/** Thông báo lỗi dễ đọc từ response lỗi của backend (lỗi theo trường thì lấy trường đầu tiên). */
+export function apiErrorMessage(err: unknown, fallback: string): string {
+  const body = getApiErrorBody(err)
+  if (hasFieldErrors(body) && body.fields.length > 0) return body.fields[0].message
+  return body?.message || fallback
+}

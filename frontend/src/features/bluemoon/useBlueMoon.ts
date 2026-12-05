@@ -10,7 +10,7 @@ import type {
   SeedReceiptItem,
 } from './seed'
 import type { UserRole } from '@shared'
-import type { SectionState } from './liveData'
+import type { HouseholdTotals, SectionState } from './liveData'
 
 export interface ComputedDueItem {
   id: string
@@ -92,6 +92,8 @@ export interface BlueMoonContextValue {
   liveMode: boolean
   liveStatus: Record<'fees' | 'campaigns' | 'accounts' | 'auditLogs', SectionState>
   totalAreaM2: number
+  /** Chỉ có khi đăng nhập thật: số hộ đang ở và tổng diện tích lấy từ backend. */
+  householdTotals: HouseholdTotals | null
   dueCurrentPeriod: number
   paidCurrentPeriod: number
   countPaidFull: number

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { CircleCheck, Clock, TriangleAlert, Wallet } from 'lucide-react'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
+import { LiveHouseholdDetailPage } from './LiveHouseholdDetailPage'
 import { BILLING_MONTHS } from '../bluemoon/seed'
 import { formatMoney } from '../bluemoon/format'
 import { KpiStrip, PageHeader, StatusBadge } from '../../components/BlueMoonUI'
@@ -15,7 +16,13 @@ const RES_BADGE = {
   TV: { label: 'Tạm vắng', tone: 'warning' as const },
 }
 
+/** Đăng nhập thật dùng API; chế độ demo dùng dữ liệu mẫu. */
 export const HouseholdDetailPage: React.FC = () => {
+  const { liveMode } = useBlueMoon()
+  return liveMode ? <LiveHouseholdDetailPage /> : <DemoHouseholdDetailPage />
+}
+
+const DemoHouseholdDetailPage: React.FC = () => {
   const { apartmentCode } = useParams<{ apartmentCode: string }>()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()

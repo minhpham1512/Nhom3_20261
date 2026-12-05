@@ -13,7 +13,8 @@ import type {
   UserRole,
 } from '@shared'
 import { api } from '../../lib/client'
-import { getApiErrorBody, hasFieldErrors } from '../../lib/errors'
+import { apiErrorMessage } from '../../lib/errors'
+import { fetchActiveHouseholdTotals } from '../households/householdsApi'
 import type { SeedAuditEntry } from './seed'
 import type { ComputedAccountRow, ComputedCampaignRow, ComputedFeeRow } from './useBlueMoon'
 
@@ -64,16 +65,11 @@ function formatDateTime(iso: string): string {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-/** Thông báo lỗi dễ đọc từ response lỗi của backend. */
-export function apiErrorMessage(err: unknown, fallback: string): string {
-  const body = getApiErrorBody(err)
-  if (hasFieldErrors(body) && body.fields.length > 0) return body.fields[0].message
-  return body?.message || fallback
-}
+export { apiErrorMessage } from '../../lib/errors'
 
 /* ---------- Chuyển dữ liệu backend về dạng các trang đang dùng ---------- */
 
-function toFeeRow(fee: Fee, prices: FeePrice[]): ComputedFeeRow {
+function toFeeRow(fee: Fee, prices: FeePrice[], totalAreaM2: number | null): ComputedFeeRow {
   const today = todayIso()
   // Mốc giá sớm nhất có hiệu lực sau hôm nay = giá mới của kỳ sau.
   const upcoming = prices
@@ -89,8 +85,8 @@ function toFeeRow(fee: Fee, prices: FeePrice[]): ComputedFeeRow {
     // Chỉ hiện dòng "Từ kỳ ..." khi đó là giá mới thay cho giá đang áp dụng.
     nextPrice: notStarted ? undefined : upcoming?.unitPrice,
     nextPriceFrom: !notStarted && upcoming ? isoToPeriod(upcoming.effectiveFrom) : undefined,
-    // Cần tổng diện tích các căn; backend chưa có API căn hộ nên chưa tính được.
-    expectedPerPeriod: null,
+    // Mọi khoản bắt buộc tính theo đ/m²/tháng: đơn giá hiện hành × tổng diện tích các hộ đang ở.
+    expectedPerPeriod: active && !notStarted && totalAreaM2 !== null ? Math.round(fee.unitPrice * totalAreaM2) : null,
     displayStatus: !active ? 'Ngừng áp dụng' : notStarted ? `Áp dụng từ ${isoToPeriod(fee.effectiveFrom)}` : 'Đang áp dụng',
     statusTone: !active ? 'neutral' : notStarted ? 'info' : 'success',
   }
@@ -157,6 +153,11 @@ function toAuditEntry(l: AuditLog): SeedAuditEntry {
 
 /* ---------- Hook tải dữ liệu ---------- */
 
+export interface HouseholdTotals {
+  count: number
+  areaM2: number
+}
+
 export interface SectionState {
   loading: boolean
   error: string | null
@@ -169,6 +170,8 @@ export interface LiveData {
   campaigns: ComputedCampaignRow[]
   accounts: ComputedAccountRow[]
   auditLogs: SeedAuditEntry[]
+  /** Số hộ đang ở và tổng diện tích (tải cùng khoản thu); null khi chưa có hoặc không tải được. */
+  householdTotals: HouseholdTotals | null
   status: Record<'fees' | 'campaigns' | 'accounts' | 'auditLogs', SectionState>
   reloadFees: () => Promise<void>
   reloadCampaigns: () => Promise<void>
@@ -197,6 +200,7 @@ export function useLiveData(role: UserRole | null): LiveData {
   const [campaigns, setCampaigns] = useState<ComputedCampaignRow[]>([])
   const [accounts, setAccounts] = useState<ComputedAccountRow[]>([])
   const [auditLogs, setAuditLogs] = useState<SeedAuditEntry[]>([])
+  const [householdTotals, setHouseholdTotals] = useState<HouseholdTotals | null>(null)
   const [status, setStatus] = useState<LiveData['status']>({
     fees: LOADING,
     campaigns: LOADING,
@@ -228,12 +232,17 @@ export function useLiveData(role: UserRole | null): LiveData {
         async () => {
           const { data } = await api.get<FeeListResponse>('/fees', { params: { pageSize: 100 } })
           // Lịch sử đơn giá của từng khoản, để biết giá mới áp dụng từ kỳ sau.
-          const prices = await Promise.all(
-            data.items.map((f) => api.get<FeePrice[]>(`/fees/${f.id}/prices`).then((r) => r.data)),
-          )
-          return data.items.map((f, i) => toFeeRow(f, prices[i]))
+          // Tổng diện tích hộ đang ở; lỗi thì để trống cột "Dự kiến mỗi kỳ" chứ không làm hỏng cả bảng.
+          const [prices, totals] = await Promise.all([
+            Promise.all(data.items.map((f) => api.get<FeePrice[]>(`/fees/${f.id}/prices`).then((r) => r.data))),
+            fetchActiveHouseholdTotals().catch(() => null),
+          ])
+          return { rows: data.items.map((f, i) => toFeeRow(f, prices[i], totals?.areaM2 ?? null)), totals }
         },
-        setFees,
+        ({ rows, totals }) => {
+          setFees(rows)
+          setHouseholdTotals(totals)
+        },
       ),
     [load],
   )
@@ -294,6 +303,7 @@ export function useLiveData(role: UserRole | null): LiveData {
     campaigns: allowed('campaigns') ? campaigns : [],
     accounts: allowed('accounts') ? accounts : [],
     auditLogs: allowed('auditLogs') ? auditLogs : [],
+    householdTotals: allowed('fees') ? householdTotals : null,
     status: {
       fees: allowed('fees') ? status.fees : FORBIDDEN,
       campaigns: allowed('campaigns') ? status.campaigns : FORBIDDEN,

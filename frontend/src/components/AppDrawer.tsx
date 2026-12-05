@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { X } from 'lucide-react'
 import { BILLING_MONTHS, ROLE_LABELS, type PaymentMethod } from '../features/bluemoon/seed'
 import type { UserRole } from '@shared'
 import {
@@ -11,8 +10,9 @@ import {
 } from '../features/bluemoon/useBlueMoon'
 import { formatMoney } from '../features/bluemoon/format'
 import { firstDayOfNextMonthIso, isoToDisplay, isoToPeriod, todayIso } from '../features/bluemoon/liveData'
-import { StatusBadge } from './BlueMoonUI'
+import { DrawerShell, StatusBadge } from './BlueMoonUI'
 import { cn } from '../lib/cn'
+import { INPUT_CLASS, LABEL_CLASS } from './formStyles'
 
 const STATUS_TOOLTIPS = {
   D: 'Nộp đủ',
@@ -455,7 +455,7 @@ const FeeDrawerContent: React.FC<{
   initialPrice: number | null
   onClose: () => void
 }> = ({ feeKey, initialName, initialPrice, onClose }) => {
-  const { totalAreaM2, saveFee, liveMode, fees } = useBlueMoon()
+  const { totalAreaM2, householdTotals, saveFee, liveMode, fees } = useBlueMoon()
   const isNew = !feeKey
 
   const [name, setName] = useState(initialName)
@@ -591,7 +591,11 @@ const FeeDrawerContent: React.FC<{
 
         <div className="rounded-[10px] bg-[var(--bg-page)] px-[14px] py-[12px] text-[13px] leading-[19px] text-[var(--text-secondary-strong)]">
           {liveMode
-            ? `Áp dụng từ kỳ ${isoToPeriod(firstDayOfNextMonthIso())}. Kỳ đang thu giữ nguyên đơn giá cũ.`
+            ? `Áp dụng từ kỳ ${isoToPeriod(firstDayOfNextMonthIso())}.${
+                priceOk && householdTotals
+                  ? ` Dự kiến mỗi kỳ: ${formatMoney(Math.round(parsedPrice * householdTotals.areaM2))} cho ${householdTotals.count} hộ đang ở.`
+                  : ''
+              } Kỳ đang thu giữ nguyên đơn giá cũ.`
             : priceOk
               ? `Áp dụng từ kỳ 12/2026. Dự kiến mỗi kỳ: ${formatMoney(parsedPrice * totalAreaM2)} cho 96 căn. Kỳ 11 giữ nguyên.`
               : 'Nhập đơn giá để xem số tiền dự kiến mỗi kỳ.'}
@@ -808,9 +812,6 @@ const CampaignDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) =
   )
 }
 
-const INPUT_CLASS =
-  'h-[38px] rounded-[10px] border border-[var(--line-input)] bg-transparent px-[12px] text-[14px] font-normal text-[var(--text-primary)]'
-const LABEL_CLASS = 'flex flex-col gap-[6px] text-[13px] font-semibold text-[var(--text-primary)]'
 
 const AccountDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { createAccount } = useBlueMoon()
@@ -961,15 +962,6 @@ const TempPasswordDrawerContent: React.FC<{ username: string; password: string; 
 export const AppDrawer: React.FC = () => {
   const { drawer, closeDrawer, byApartment, receipts, campaigns } = useBlueMoon()
 
-  useEffect(() => {
-    if (!drawer) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeDrawer()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [drawer, closeDrawer])
-
   if (!drawer) return null
 
   let kicker = ''
@@ -1035,37 +1027,8 @@ export const AppDrawer: React.FC = () => {
   }
 
   return (
-    <>
-      <div
-        onClick={closeDrawer}
-        aria-hidden="true"
-        className="fixed inset-0 z-40 bg-[rgba(20,24,31,.28)]"
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="fixed top-0 right-0 bottom-0 z-41 flex w-[min(440px,100%)] flex-col rounded-l-[16px] bg-[var(--bg-surface)] shadow-[var(--shadow-drawer)]"
-      >
-        <div className="flex h-[56px] shrink-0 items-center justify-between gap-[12px] border-b border-[var(--line-divider)] pr-[12px] pl-[20px]">
-          <div className="flex min-w-0 items-baseline gap-[8px]">
-            <span className="text-[12px] font-semibold tracking-[0.05em] uppercase text-[var(--text-secondary)]">
-              {kicker}
-            </span>
-            <h2 className="m-0 truncate text-[16px] font-bold text-[var(--text-primary)]">{title}</h2>
-          </div>
-          <button
-            type="button"
-            onClick={closeDrawer}
-            aria-label="Đóng"
-            className="flex h-[36px] w-[36px] items-center justify-center rounded-[10px] border-0 bg-transparent text-[var(--text-secondary-strong)] hover:bg-[var(--bg-surface-button-hover)]"
-          >
-            <X className="h-[18px] w-[18px]" />
-          </button>
-        </div>
-
-        {body}
-      </aside>
-    </>
+    <DrawerShell kicker={kicker} title={title} onClose={closeDrawer}>
+      {body}
+    </DrawerShell>
   )
 }

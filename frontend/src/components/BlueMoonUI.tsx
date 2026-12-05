@@ -1,5 +1,5 @@
-import React, { type ComponentType, type ReactNode } from 'react'
-import { Search } from 'lucide-react'
+import React, { useEffect, type ComponentType, type ReactNode } from 'react'
+import { Search, X } from 'lucide-react'
 import { cn } from '../lib/cn'
 
 export type BadgeTone = 'success' | 'warning' | 'danger' | 'neutral' | 'info'
@@ -290,5 +290,86 @@ export const SectionNotice: React.FC<{
 export const PageLoading: React.FC = () => (
   <div className="flex h-[240px] items-center justify-center" role="status" aria-label="Đang tải trang">
     <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-[var(--primary)] border-t-transparent" />
+  </div>
+)
+
+/** Ngăn kéo bên phải: lớp phủ, tiêu đề, nút đóng, phím Esc. Nội dung tự lo phần thân và chân. */
+export const DrawerShell: React.FC<{
+  kicker: string
+  title: string
+  onClose: () => void
+  children: ReactNode
+}> = ({ kicker, title, onClose, children }) => {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  return (
+    <>
+      <div onClick={onClose} aria-hidden="true" className="fixed inset-0 z-40 bg-[rgba(20,24,31,.28)]" />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="fixed top-0 right-0 bottom-0 z-41 flex w-[min(440px,100%)] flex-col rounded-l-[16px] bg-[var(--bg-surface)] shadow-[var(--shadow-drawer)]"
+      >
+        <div className="flex h-[56px] shrink-0 items-center justify-between gap-[12px] border-b border-[var(--line-divider)] pr-[12px] pl-[20px]">
+          <div className="flex min-w-0 items-baseline gap-[8px]">
+            <span className="text-[12px] font-semibold tracking-[0.05em] uppercase text-[var(--text-secondary)]">
+              {kicker}
+            </span>
+            <h2 className="m-0 truncate text-[16px] font-bold text-[var(--text-primary)]">{title}</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="flex h-[36px] w-[36px] items-center justify-center rounded-[10px] border-0 bg-transparent text-[var(--text-secondary-strong)] hover:bg-[var(--bg-surface-button-hover)]"
+          >
+            <X className="h-[18px] w-[18px]" />
+          </button>
+        </div>
+
+        {children}
+      </aside>
+    </>
+  )
+}
+
+/** Chân ngăn kéo: nút Hủy và nút chính. */
+export const DrawerFooter: React.FC<{
+  onCancel: () => void
+  primaryLabel: string
+  onPrimary: () => void
+  disabled?: boolean
+  danger?: boolean
+}> = ({ onCancel, primaryLabel, onPrimary, disabled, danger }) => (
+  <div className="flex shrink-0 gap-[8px] border-t border-[var(--line-divider)] px-[20px] py-[14px]">
+    <button
+      type="button"
+      onClick={onCancel}
+      className="h-[42px] rounded-[10px] border border-[var(--line-input)] bg-[var(--bg-surface)] px-[14px] text-[14px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-button-hover)]"
+    >
+      Hủy
+    </button>
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onPrimary}
+      className={cn(
+        'h-[42px] flex-1 rounded-[10px] border-0 text-[15px] font-semibold text-white',
+        disabled
+          ? 'cursor-not-allowed bg-[var(--primary-disabled)]'
+          : danger
+            ? 'bg-[var(--danger-text)] hover:opacity-90'
+            : 'bg-[var(--primary)] hover:bg-[var(--primary-hover)]',
+      )}
+    >
+      {primaryLabel}
+    </button>
   </div>
 )
