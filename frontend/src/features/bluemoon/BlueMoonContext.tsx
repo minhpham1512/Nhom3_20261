@@ -655,6 +655,7 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
           : {}),
         liveMode,
         liveStatus: live.status,
+        householdTotals: liveMode ? live.householdTotals : null,
         remindedApartments,
         drawer,
         toast,

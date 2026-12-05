@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronRight, CircleCheck, Clock, TriangleAlert, Wallet } from 'lucide-react'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
+import { LiveHouseholdsPage } from './LiveHouseholdsPage'
 import type { SeedMember, TowerCode } from '../bluemoon/seed'
 import { normalizeSearchText } from '../bluemoon/format'
 import { KpiStrip, PageHeader, SearchInput, SegmentedControl, StatusBadge } from '../../components/BlueMoonUI'
@@ -22,7 +23,13 @@ const RES_META = [
   { key: 'TV' as const, label: 'Tạm vắng', colorVar: 'var(--res-tv)' },
 ]
 
+/** Đăng nhập thật dùng API; chế độ demo dùng dữ liệu mẫu. */
 export const HouseholdsPage: React.FC = () => {
+  const { liveMode } = useBlueMoon()
+  return liveMode ? <LiveHouseholdsPage /> : <DemoHouseholdsPage />
+}
+
+const DemoHouseholdsPage: React.FC = () => {
   const { households, flash } = useBlueMoon()
   const navigate = useNavigate()
 
