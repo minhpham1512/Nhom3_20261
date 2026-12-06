@@ -94,7 +94,7 @@ interface LoadResult<T> {
  * Tải dữ liệu theo `key`: key đổi thì tải lại. key = null thì không tải.
  * Trạng thái "đang tải" suy ra từ việc kết quả hiện có thuộc key cũ, nên effect không phải setState đồng bộ.
  */
-function useLoadable<T>(key: string | null, fetcher: () => Promise<T>): Loadable<T> {
+export function useLoadable<T>(key: string | null, fetcher: () => Promise<T>): Loadable<T> {
   const [result, setResult] = useState<LoadResult<T> | null>(null)
   const [reloading, setReloading] = useState(false)
   const fetcherRef = useRef(fetcher)
