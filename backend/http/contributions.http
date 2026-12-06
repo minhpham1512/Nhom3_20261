@@ -1,0 +1,41 @@
+### Cần extension "REST Client" trong VS Code. Chạy request 0 trước để có cookie bluemoon.sid.
+### Đóng góp tự nguyện (US19) được lưu như một phiếu thu (số phiếu PD-YYYYMM-NNNN), không tạo công nợ.
+@baseUrl = http://localhost:3000
+
+### 0. Đăng nhập (admin / Admin@123 từ seed.sql)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "Admin@123"
+}
+
+### 1. Danh sách đợt (lấy campaignId)
+GET {{baseUrl}}/api/contribution-campaigns
+
+### 2. Danh sách đóng góp (lọc campaignId, householdId, status HOP_LE | DA_HUY)
+GET {{baseUrl}}/api/contributions?campaignId=1&page=1&pageSize=20
+
+### 3. Ghi nhận đóng góp. Đợt chưa bắt đầu -> 409 CAMPAIGN_NOT_STARTED;
+###    đợt đã kết thúc mà thiếu "confirmAfterEnd": true -> 409 CAMPAIGN_CLOSED_CONFIRMATION_REQUIRED
+POST {{baseUrl}}/api/contributions
+Content-Type: application/json
+
+{
+  "campaignId": 1,
+  "householdId": 1,
+  "amount": 200000,
+  "note": "Ủng hộ quỹ vì người nghèo"
+}
+
+### 4. Chi tiết (khoản đã hủy vẫn xem được)
+GET {{baseUrl}}/api/contributions/1
+
+### 5. Hủy khoản nhập sai: bắt buộc lý do; hủy lần 2 -> 409 CONTRIBUTION_ALREADY_CANCELLED
+POST {{baseUrl}}/api/contributions/1/cancel
+Content-Type: application/json
+
+{
+  "reason": "Nhập nhầm hộ"
+}
