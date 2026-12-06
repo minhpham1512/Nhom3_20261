@@ -5,8 +5,10 @@ import { auditLogsRouter } from "./modules/audit-logs/audit-logs.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { meRouter } from "./modules/auth/me.routes.js";
 import { campaignsRouter } from "./modules/campaigns/campaigns.routes.js";
+import { duesRouter } from "./modules/dues/dues.routes.js";
 import { householdsRouter, membersRouter } from "./modules/households/households.routes.js";
 import { feesRouter } from "./modules/fees/fees.routes.js";
+import { receiptsRouter } from "./modules/receipts/receipts.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 
 export const app = express();
@@ -48,6 +50,8 @@ app.use("/api/fees", feesRouter);
 app.use("/api/contribution-campaigns", campaignsRouter);
 app.use("/api/households", householdsRouter);
 app.use("/api/members", membersRouter);
+app.use("/api/dues", duesRouter);
+app.use("/api/receipts", receiptsRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
