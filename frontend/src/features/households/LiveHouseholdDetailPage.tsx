@@ -4,14 +4,23 @@ import { CalendarDays, House, Ruler, Users } from 'lucide-react'
 import type { Member } from '@shared'
 import { useAuth } from '../auth/useAuth'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
-import { isoToDisplay } from '../bluemoon/liveData'
+import { isoToDisplay, todayIso } from '../bluemoon/liveData'
 import { KpiStrip, PageHeader, SectionNotice, StatusBadge } from '../../components/BlueMoonUI'
 import { formatArea, HOUSEHOLD_STATUS_LABEL, householdsApi, MEMBER_STATUS_META, useHouseholdDetail } from './householdsApi'
 import { EditHouseholdDrawer, MemberDrawer, StopManagingDrawer } from './HouseholdDrawers'
+import { MemberEventsDrawer, ResidenceRecordDrawer } from '../residency/ResidencyDrawers'
+import { RESIDENCE_TYPE_LABEL, useHouseholdResidenceRecords } from '../residency/residencyApi'
 
-type DrawerKind = { type: 'edit' } | { type: 'stop' } | { type: 'member'; member?: Member } | null
+type DrawerKind =
+  | { type: 'edit' }
+  | { type: 'stop' }
+  | { type: 'member'; member?: Member }
+  | { type: 'events'; member: Member }
+  | { type: 'residence' }
+  | null
 
 const TH = 'px-[16px] text-left text-[12px] font-semibold text-[var(--text-secondary-strong)]'
+const LINK_BUTTON = 'border-0 bg-transparent p-0 text-[13px] font-semibold text-[var(--primary-text)] hover:underline'
 const TD = 'border-t border-[var(--line-row)] px-[16px] text-[14px] text-[var(--text-primary)]'
 
 /**
@@ -62,6 +71,8 @@ const HouseholdView: React.FC<{ id: number }> = ({ id }) => {
   const navigate = useNavigate()
   const detail = useHouseholdDetail(id)
   const [drawer, setDrawer] = useState<DrawerKind>(null)
+  const [recordsVersion, setRecordsVersion] = useState(0)
+  const records = useHouseholdResidenceRecords(id, recordsVersion)
 
   const h = detail.data
   const active = h?.status === 'DANG_O'
@@ -139,7 +150,7 @@ const HouseholdView: React.FC<{ id: number }> = ({ id }) => {
                   <th scope="col" className={TH}>Giới tính</th>
                   <th scope="col" className={TH}>Số CCCD</th>
                   <th scope="col" className={TH}>Cư trú</th>
-                  {canWrite && <th scope="col" className={TH} aria-label="Thao tác" />}
+                  <th scope="col" className={TH} aria-label="Thao tác" />
                 </tr>
               </thead>
               <tbody>
@@ -156,19 +167,16 @@ const HouseholdView: React.FC<{ id: number }> = ({ id }) => {
                       <td className={TD}>
                         <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
                       </td>
-                      {canWrite && (
-                        <td className={`${TD} text-right`}>
-                          {!gone && (
-                            <button
-                              type="button"
-                              onClick={() => setDrawer({ type: 'member', member: m })}
-                              className="border-0 bg-transparent p-0 text-[13px] font-semibold text-[var(--primary-text)] hover:underline"
-                            >
-                              Sửa
-                            </button>
-                          )}
-                        </td>
-                      )}
+                      <td className={`${TD} space-x-[12px] text-right whitespace-nowrap`}>
+                        <button type="button" onClick={() => setDrawer({ type: 'events', member: m })} className={LINK_BUTTON}>
+                          Biến động
+                        </button>
+                        {canWrite && !gone && (
+                          <button type="button" onClick={() => setDrawer({ type: 'member', member: m })} className={LINK_BUTTON}>
+                            Sửa
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   )
                 })}
@@ -179,6 +187,63 @@ const HouseholdView: React.FC<{ id: number }> = ({ id }) => {
         )}
         {detail.error && <SectionNotice state={{ loading: false, error: detail.error, forbidden: false }} />}
       </section>
+
+      {members && (
+        <section className="overflow-hidden rounded-[10px] bg-[var(--bg-surface)]">
+          <div className="flex items-center justify-between border-b border-[var(--line-divider)] px-[18px] py-[12px]">
+            <h2 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">
+              Tạm trú / tạm vắng{' '}
+              {records.data && <span className="text-[12px] font-normal text-[var(--text-muted)]">{records.data.total}</span>}
+            </h2>
+            {canWrite && (
+              <button type="button" onClick={() => setDrawer({ type: 'residence' })} className={LINK_BUTTON}>
+                Đăng ký
+              </button>
+            )}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] border-collapse">
+              <thead>
+                <tr className="bg-[var(--bg-table-header)]">
+                  <th scope="col" className={`h-[36px] ${TH}`}>Loại</th>
+                  <th scope="col" className={TH}>Họ tên</th>
+                  <th scope="col" className={TH}>Thời gian</th>
+                  <th scope="col" className={TH}>Lý do</th>
+                  <th scope="col" className={TH}>Địa chỉ</th>
+                  <th scope="col" className={TH}>Hiệu lực</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(records.data?.items ?? []).map((r) => {
+                  const today = todayIso()
+                  const state = r.endDate < today ? 'Hết hạn' : r.startDate > today ? 'Sắp tới' : 'Đang hiệu lực'
+                  return (
+                    <tr key={r.id}>
+                      <td className={`h-[44px] ${TD}`}>
+                        <StatusBadge tone={r.type === 'TAM_TRU' ? 'info' : 'warning'}>{RESIDENCE_TYPE_LABEL[r.type]}</StatusBadge>
+                      </td>
+                      <td className={`font-semibold ${TD}`}>{r.personName}</td>
+                      <td className={`${TD} tabular-nums`}>
+                        {isoToDisplay(r.startDate)} – {isoToDisplay(r.endDate)}
+                      </td>
+                      <td className={TD}>{r.reason}</td>
+                      <td className={TD}>{r.destinationOrPermanentAddress || '—'}</td>
+                      <td className={TD}>
+                        <StatusBadge tone={state === 'Đang hiệu lực' ? 'success' : 'neutral'}>{state}</StatusBadge>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            <SectionNotice
+              state={{ loading: records.loading && !records.data, error: records.error, forbidden: false }}
+              empty={!records.loading && records.data?.items.length === 0}
+              emptyText="Chưa có đăng ký tạm trú hoặc tạm vắng."
+            />
+          </div>
+        </section>
+      )}
 
       {drawer?.type === 'edit' && (
         <EditHouseholdDrawer
@@ -198,6 +263,32 @@ const HouseholdView: React.FC<{ id: number }> = ({ id }) => {
           onDone={() => {
             close()
             flash(`Đã ngừng quản lý hộ căn ${h.apartmentCode}`)
+            void detail.reload()
+          }}
+        />
+      )}
+      {drawer?.type === 'events' && members && (
+        <MemberEventsDrawer
+          member={drawer.member}
+          householdMembers={members}
+          canWrite={canWrite}
+          onClose={close}
+          onSaved={(message) => {
+            close()
+            flash(message)
+            void detail.reload()
+          }}
+        />
+      )}
+      {drawer?.type === 'residence' && members && (
+        <ResidenceRecordDrawer
+          householdId={h.id}
+          householdMembers={members}
+          onClose={close}
+          onSaved={(message) => {
+            close()
+            flash(message)
+            setRecordsVersion((v) => v + 1)
             void detail.reload()
           }}
         />
