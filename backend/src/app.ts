@@ -9,6 +9,7 @@ import { duesRouter } from "./modules/dues/dues.routes.js";
 import { householdsRouter, membersRouter } from "./modules/households/households.routes.js";
 import { feesRouter } from "./modules/fees/fees.routes.js";
 import { receiptsRouter } from "./modules/receipts/receipts.routes.js";
+import { memberEventsRouter, residenceRecordsRouter } from "./modules/residency/residency.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 
 export const app = express();
@@ -52,6 +53,8 @@ app.use("/api/households", householdsRouter);
 app.use("/api/members", membersRouter);
 app.use("/api/dues", duesRouter);
 app.use("/api/receipts", receiptsRouter);
+app.use("/api/members", memberEventsRouter);
+app.use("/api/residence-records", residenceRecordsRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

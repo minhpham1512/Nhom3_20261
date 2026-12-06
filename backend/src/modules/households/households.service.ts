@@ -17,9 +17,9 @@ type Tx = Prisma.TransactionClient;
 
 // Từ 14 tuổi trở lên bắt buộc có CCCD (acceptance criteria US09).
 const ID_REQUIRED_AGE = 14;
-const HEAD_RELATIONSHIP = "Chủ hộ";
+export const HEAD_RELATIONSHIP = "Chủ hộ";
 // Nhân khẩu còn ở trong hộ; khi hộ ngừng quản lý thì chuyển những người này sang DA_CHUYEN_DI.
-const RESIDING_STATUSES = ["THUONG_TRU", "TAM_TRU", "TAM_VANG"];
+export const RESIDING_STATUSES = ["THUONG_TRU", "TAM_TRU", "TAM_VANG"];
 // Khoản phải nộp còn thiếu tiền thì chưa được ngừng quản lý hộ.
 const UNPAID_DUE_STATUSES = ["CHUA_NOP", "NOP_THIEU"];
 
@@ -61,7 +61,7 @@ export function toMember(row: MemberRow) {
 
 /* ---------- Kiểm tra nghiệp vụ ---------- */
 
-const fieldError = (field: string, message: string) =>
+export const fieldError = (field: string, message: string) =>
   new AppError(400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", {
     fields: [{ field, message }],
   });
@@ -77,21 +77,21 @@ function ageOn(dateOfBirth: string, on = today()): number {
 }
 
 /** Ngày sinh không ở tương lai; từ 14 tuổi phải có CCCD. */
-function checkPerson(field: string, dateOfBirth: string, identity: string | null | undefined) {
+export function checkPerson(field: string, dateOfBirth: string, identity: string | null | undefined) {
   if (dateOfBirth > today()) throw fieldError(`${field}dateOfBirth`, "Ngày sinh không được ở tương lai.");
   if (!identity && ageOn(dateOfBirth) >= ID_REQUIRED_AGE) {
     throw fieldError(`${field}identityNumber`, "Người từ 14 tuổi trở lên bắt buộc có CCCD.");
   }
 }
 
-async function assertIdentityFree(identity: string | null | undefined, db: Tx | typeof prisma, exceptMemberId?: number) {
+export async function assertIdentityFree(identity: string | null | undefined, db: Tx | typeof prisma, exceptMemberId?: number) {
   if (!identity) return;
   const dup = await db.nhanKhau.findUnique({ where: { soCccd: identity }, select: { id: true } });
   if (dup && dup.id !== exceptMemberId) throw duplicateIdentity();
 }
 
 /** Lỗi trùng khóa do hai request cùng lúc vượt qua bước kiểm tra trước: đổi thành mã lỗi của swagger. */
-function mapUniqueViolation(err: unknown): never {
+export function mapUniqueViolation(err: unknown): never {
   const e = err as { code?: string; meta?: unknown; message?: string };
   if (e?.code === "P2002") {
     const detail = `${JSON.stringify(e.meta ?? {})} ${e.message ?? ""}`;
@@ -104,18 +104,18 @@ function mapUniqueViolation(err: unknown): never {
 }
 
 // Chỉ ghi người thực hiện khi tài khoản tồn tại (X-Dev-User-Id có thể là id tùy ý).
-async function existingUserId(id: number | null) {
+export async function existingUserId(id: number | null) {
   if (!id) return null;
   return (await prisma.taiKhoan.findUnique({ where: { id }, select: { id: true } }))?.id ?? null;
 }
 
-async function findHousehold(id: number, db: Tx | typeof prisma = prisma) {
+export async function findHousehold(id: number, db: Tx | typeof prisma = prisma) {
   const row = await db.hoGiaDinh.findUnique({ where: { id }, include: householdInclude });
   if (!row) throw notFound("hộ gia đình");
   return row;
 }
 
-function assertHouseholdActive(row: { trangThai: string }) {
+export function assertHouseholdActive(row: { trangThai: string }) {
   if (row.trangThai !== "DANG_O") {
     throw new AppError(400, "VALIDATION_ERROR", "Hộ đã chuyển đi, không thể thay đổi thông tin.", {
       fields: [],
@@ -138,6 +138,26 @@ async function nextHouseholdCode(tx: Tx, apartmentCode: string) {
   let n = 2;
   while (taken.has(`${base}-${n}`)) n++;
   return `${base}-${n}`;
+}
+
+/* ---------- Trạng thái tạm vắng theo ngày (US11) ---------- */
+
+/**
+ * Trạng thái TAM_VANG đi theo hiệu lực của bản ghi tạm vắng: còn hiệu lực hôm nay thì TAM_VANG,
+ * hết hiệu lực thì trở lại THUONG_TRU. Không có job chạy định kỳ nên đồng bộ mỗi khi đọc nhân khẩu.
+ */
+export async function refreshResidenceStatuses(db: Tx | typeof prisma = prisma) {
+  const now = parseDateOnly(today());
+  await db.$executeRaw`
+    UPDATE nhan_khau n SET trang_thai = 'TAM_VANG'
+    WHERE n.trang_thai = 'THUONG_TRU' AND EXISTS (
+      SELECT 1 FROM tam_tru_tam_vang t
+      WHERE t.nhan_khau_id = n.id AND t.loai_khai_bao = 'TAM_VANG' AND t.tu_ngay <= ${now} AND t.den_ngay >= ${now})`;
+  await db.$executeRaw`
+    UPDATE nhan_khau n SET trang_thai = 'THUONG_TRU'
+    WHERE n.trang_thai = 'TAM_VANG' AND NOT EXISTS (
+      SELECT 1 FROM tam_tru_tam_vang t
+      WHERE t.nhan_khau_id = n.id AND t.loai_khai_bao = 'TAM_VANG' AND t.tu_ngay <= ${now} AND t.den_ngay >= ${now})`;
 }
 
 /* ---------- Hộ gia đình ---------- */
@@ -187,6 +207,7 @@ export async function getHousehold(id: number, role: Role) {
   const row = await findHousehold(id);
   // Kế toán chỉ cần thông tin hộ và chủ hộ để thu phí, không xem CCCD/ngày sinh của nhân khẩu.
   if (role === "KE_TOAN") return toHousehold(row);
+  await refreshResidenceStatuses();
   return { ...toHousehold(row), members: await membersOf(id) };
 }
 
@@ -344,16 +365,18 @@ export async function deleteHousehold(id: number, actorId: number | null) {
 
 export async function listHouseholdMembers(householdId: number) {
   await findHousehold(householdId);
+  await refreshResidenceStatuses();
   return membersOf(householdId);
 }
 
-async function findMember(id: number) {
+export async function findMember(id: number) {
   const row = await prisma.nhanKhau.findUnique({ where: { id } });
   if (!row) throw notFound("nhân khẩu");
   return row;
 }
 
 export async function getMember(id: number) {
+  await refreshResidenceStatuses();
   return toMember(await findMember(id));
 }
 

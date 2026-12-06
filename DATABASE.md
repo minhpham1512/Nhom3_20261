@@ -36,8 +36,10 @@
   - Mỗi hộ có **tối đa** 1 chủ hộ (partial unique index `uq_nhan_khau_chu_ho`). Việc hộ phải có chủ hộ do backend kiểm tra. Khi đổi chủ hộ: bỏ cờ chủ hộ cũ trước, đặt cờ chủ hộ mới sau, trong cùng một transaction.
 - `bien_dong_nhan_khau`: Lịch sử biến động, không xóa cứng (`US10`).
   - `loai_bien_dong`: `SINH_MOI` | `CHUYEN_DEN` | `CHUYEN_DI` | `QUA_DOI` | `DOI_CHU_HO`.
+  - `chu_ho_moi_id`: chủ hộ mới khi chủ hộ chuyển đi, qua đời hoặc đổi chủ hộ. `ngay_tao`: thời điểm ghi nhận.
 - `tam_tru_tam_vang`: Quản lý tạm trú, tạm vắng tuân thủ Luật Cư trú 2020 (`US11`).
   - `loai_khai_bao`: `TAM_TRU` | `TAM_VANG`.
+  - Nhân khẩu có bản ghi `TAM_VANG` còn hiệu lực hôm nay mang trạng thái `TAM_VANG`, hết hiệu lực thì trở lại `THUONG_TRU` (backend đồng bộ mỗi khi đọc nhân khẩu). Người tạm trú chưa có hồ sơ được tạo thành nhân khẩu `TAM_TRU`.
 
 ### Khoản Thu & Thu Phí (`EP03`, `EP04`, `EP05`)
 - `khoan_thu`: Danh mục khoản thu (`US14`, `US16`).
