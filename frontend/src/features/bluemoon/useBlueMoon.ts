@@ -56,10 +56,12 @@ export interface ComputedCampaignRow {
   name: string
   fromDate: string
   toDate: string
-  /** null khi chưa có dữ liệu (backend chưa có API ghi nhận đóng góp) */
+  /** null khi chưa có dữ liệu (chế độ demo chưa tính hoặc không tải được đóng góp) */
   participatingCount: number | null
   totalCollected: number | null
   open: boolean
+  /** Chỉ có khi đăng nhập thật: trạng thái theo ngày của backend */
+  status?: 'UPCOMING' | 'OPEN' | 'CLOSED'
 }
 
 export interface ComputedAccountRow extends SeedAccount {
@@ -132,6 +134,8 @@ export interface BlueMoonContextValue {
   openFeeDrawer: (feeKey: string | null, feeName: string, feePrice: number | null) => void
   openDonateDrawer: (campaignIndex: number) => void
   openCampaignDrawer: () => void
+  /** Tải lại đợt đóng góp và số liệu đóng góp (đăng nhập thật) */
+  reloadCampaigns: () => Promise<void>
   openAccountDrawer: () => void
   closeDrawer: () => void
   collectReceipt: (params: {
