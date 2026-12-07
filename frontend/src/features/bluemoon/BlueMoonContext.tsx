@@ -665,6 +665,7 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
         openFeeDrawer,
         openDonateDrawer,
         openCampaignDrawer,
+        reloadCampaigns: live.reloadCampaigns,
         openAccountDrawer,
         closeDrawer,
         collectReceipt,

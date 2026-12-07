@@ -5,6 +5,7 @@ import type {
   AuditLogListResponse,
   CampaignListResponse,
   ContributionCampaign,
+  ContributionListResponse,
   Fee,
   FeeListResponse,
   FeePrice,
@@ -92,17 +93,42 @@ function toFeeRow(fee: Fee, prices: FeePrice[], totalAreaM2: number | null): Com
   }
 }
 
-function toCampaignRow(c: ContributionCampaign, index: number): ComputedCampaignRow {
+interface CampaignStats {
+  households: Set<number>
+  total: number
+}
+
+function toCampaignRow(c: ContributionCampaign, index: number, stats: Map<number, CampaignStats> | null): ComputedCampaignRow {
+  const s = stats?.get(c.id)
   return {
     index,
     id: c.id,
     name: c.name,
     fromDate: isoToDisplay(c.startDate),
     toDate: isoToDisplay(c.endDate),
-    // Backend chưa có API ghi nhận đóng góp nên chưa có số căn tham gia và số tiền.
-    participatingCount: null,
-    totalCollected: null,
+    // Số căn tham gia và tổng tiền tính từ các khoản đóng góp hợp lệ; null nếu không tải được.
+    participatingCount: stats ? (s?.households.size ?? 0) : null,
+    totalCollected: stats ? (s?.total ?? 0) : null,
     open: c.status === 'OPEN',
+    status: c.status,
+  }
+}
+
+/** Gom các khoản đóng góp hợp lệ theo đợt: số hộ tham gia và tổng tiền. */
+async function fetchCampaignStats(): Promise<Map<number, CampaignStats>> {
+  const stats = new Map<number, CampaignStats>()
+  for (let page = 1, seen = 0; ; page += 1) {
+    const { data } = await api.get<ContributionListResponse>('/contributions', {
+      params: { status: 'HOP_LE', page, pageSize: 100 },
+    })
+    for (const item of data.items) {
+      const s = stats.get(item.campaignId) ?? { households: new Set<number>(), total: 0 }
+      s.households.add(item.householdId)
+      s.total += item.amount
+      stats.set(item.campaignId, s)
+    }
+    seen += data.items.length
+    if (seen >= data.total || data.items.length === 0) return stats
   }
 }
 
@@ -252,10 +278,12 @@ export function useLiveData(role: UserRole | null): LiveData {
       load(
         'campaigns',
         async () => {
-          const { data } = await api.get<CampaignListResponse>('/contribution-campaigns', {
-            params: { pageSize: 100 },
-          })
-          return data.items.map(toCampaignRow)
+          const [{ data }, stats] = await Promise.all([
+            api.get<CampaignListResponse>('/contribution-campaigns', { params: { pageSize: 100 } }),
+            // Lỗi khi tải đóng góp thì vẫn hiện danh sách đợt, chỉ để trống cột số liệu.
+            fetchCampaignStats().catch(() => null),
+          ])
+          return data.items.map((c, i) => toCampaignRow(c, i, stats))
         },
         setCampaigns,
       ),

@@ -1,11 +1,24 @@
-import React from 'react'
-import { useBlueMoon } from '../bluemoon/useBlueMoon'
+import React, { useState } from 'react'
+import { useAuth } from '../auth/useAuth'
+import { useBlueMoon, type ComputedCampaignRow } from '../bluemoon/useBlueMoon'
 import { formatMoney } from '../bluemoon/format'
 import { PageHeader, SectionNotice, StatusBadge } from '../../components/BlueMoonUI'
+import { ContributionListDrawer, RecordContributionDrawer } from './ContributionDrawers'
+
+type LiveDrawer = { type: 'record' | 'list'; campaign: ComputedCampaignRow } | null
+
+const ACTION_BUTTON =
+  'h-[30px] rounded-[8px] border border-[var(--primary-border)] bg-[var(--bg-surface)] px-[12px] text-[12px] font-semibold whitespace-nowrap text-[var(--primary-text)] hover:bg-[var(--bg-surface-subtle)]'
 
 export const CampaignsPage: React.FC = () => {
-  const { campaigns, openCampaignDrawer, openDonateDrawer, liveMode, liveStatus, flash } = useBlueMoon()
+  const { campaigns, openCampaignDrawer, openDonateDrawer, liveMode, liveStatus, flash, householdTotals, reloadCampaigns } =
+    useBlueMoon()
+  const { user } = useAuth()
+  const canRecord = user?.role === 'ADMIN' || user?.role === 'KE_TOAN'
+  const [liveDrawer, setLiveDrawer] = useState<LiveDrawer>(null)
   const openCount = campaigns.filter((c) => c.open).length
+  // Mẫu số của thanh "Căn tham gia": số hộ đang ở thật khi đăng nhập thật, 96 căn ở dữ liệu mẫu
+  const totalUnits = liveMode ? (householdTotals?.count ?? null) : 96
 
   return (
     <>
@@ -64,7 +77,8 @@ export const CampaignsPage: React.FC = () => {
             <tbody>
               {campaigns.map((c) => {
                 const count = c.participatingCount
-                const pct = `${Math.min(100, ((count ?? 0) / 96) * 100)}%`
+                const pct = `${totalUnits ? Math.min(100, ((count ?? 0) / totalUnits) * 100) : 0}%`
+                const unitsText = totalUnits === null ? '' : `/${totalUnits}`
                 return (
                   <tr key={c.id}>
                     <td className="h-[52px] border-t border-[var(--line-row)] px-[16px] text-[14px] font-semibold text-[var(--text-primary)]">
@@ -77,13 +91,13 @@ export const CampaignsPage: React.FC = () => {
                       <div className="flex items-center gap-[10px]">
                         <div
                           role="img"
-                          aria-label={count === null ? 'Chưa có dữ liệu căn tham gia' : `${count} trên 96 căn tham gia`}
+                          aria-label={count === null ? 'Chưa có dữ liệu căn tham gia' : `${count}${unitsText ? ` trên ${totalUnits}` : ''} căn tham gia`}
                           className="h-[6px] flex-1 overflow-hidden rounded-full bg-[var(--bg-segmented)]"
                         >
                           <div className="h-full bg-[#1A4EBA]" style={{ width: pct }} />
                         </div>
                         <span className="text-[13px] whitespace-nowrap text-[var(--text-primary)] tabular-nums">
-                          {count === null ? '—' : `${count}/96`}
+                          {count === null ? '—' : `${count}${unitsText}`}
                         </span>
                       </div>
                     </td>
@@ -91,23 +105,29 @@ export const CampaignsPage: React.FC = () => {
                       {c.totalCollected === null ? '—' : formatMoney(c.totalCollected)}
                     </td>
                     <td className="border-t border-[var(--line-row)] px-[16px]">
-                      <StatusBadge tone={c.open ? 'info' : 'neutral'}>
-                        {c.open ? 'Đang mở' : 'Đã kết thúc'}
+                      <StatusBadge tone={c.open ? 'info' : c.status === 'UPCOMING' ? 'warning' : 'neutral'}>
+                        {c.open ? 'Đang mở' : c.status === 'UPCOMING' ? 'Sắp diễn ra' : 'Đã kết thúc'}
                       </StatusBadge>
                     </td>
-                    <td className="border-t border-[var(--line-row)] px-[16px] text-right">
-                      {c.open && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            liveMode
-                              ? flash('Backend chưa có API ghi nhận đóng góp, chưa ghi nhận được.')
-                              : openDonateDrawer(c.index)
-                          }
-                          className="h-[30px] rounded-[8px] border border-[var(--primary-border)] bg-[var(--bg-surface)] px-[12px] text-[12px] font-semibold whitespace-nowrap text-[var(--primary-text)] hover:bg-[var(--bg-surface-subtle)]"
-                        >
-                          Ghi nhận
-                        </button>
+                    <td className="space-x-[8px] border-t border-[var(--line-row)] px-[16px] text-right whitespace-nowrap">
+                      {liveMode ? (
+                        <>
+                          <button type="button" onClick={() => setLiveDrawer({ type: 'list', campaign: c })} className={ACTION_BUTTON}>
+                            Danh sách
+                          </button>
+                          {/* Đợt đã kết thúc vẫn ghi nhận được sau khi xác nhận; đợt chưa bắt đầu thì không */}
+                          {canRecord && c.status !== 'UPCOMING' && (
+                            <button type="button" onClick={() => setLiveDrawer({ type: 'record', campaign: c })} className={ACTION_BUTTON}>
+                              Ghi nhận
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        c.open && (
+                          <button type="button" onClick={() => openDonateDrawer(c.index)} className={ACTION_BUTTON}>
+                            Ghi nhận
+                          </button>
+                        )
                       )}
                     </td>
                   </tr>
@@ -125,6 +145,29 @@ export const CampaignsPage: React.FC = () => {
           />
         )}
       </section>
+
+      {liveDrawer?.type === 'record' && (
+        <RecordContributionDrawer
+          campaign={liveDrawer.campaign}
+          onClose={() => setLiveDrawer(null)}
+          onSaved={(c) => {
+            setLiveDrawer(null)
+            flash(`Đã ghi nhận ${formatMoney(c.amount)} cho căn ${c.apartmentCode ?? `#${c.householdId}`}`)
+            void reloadCampaigns()
+          }}
+        />
+      )}
+      {liveDrawer?.type === 'list' && (
+        <ContributionListDrawer
+          campaign={liveDrawer.campaign}
+          canWrite={canRecord}
+          onClose={() => setLiveDrawer(null)}
+          onChanged={() => {
+            flash('Đã hủy khoản đóng góp')
+            void reloadCampaigns()
+          }}
+        />
+      )}
     </>
   )
 }

@@ -57,6 +57,7 @@
 - `chi_tiet_phieu_thu`: Các dòng tiền của một phiếu thu; hỗ trợ nộp thiếu.
   - Luôn thuộc một phiếu thu (`phieu_thu_id` NOT NULL).
   - Mỗi dòng trả cho **đúng một** nguồn: hoặc `phi_phai_nop_id` (phí bắt buộc), hoặc `dot_dong_gop_id` (đóng góp tự nguyện).
+  - Một khoản đóng góp tự nguyện (`/api/contributions`) = một `phieu_thu` (số phiếu `PD-...`) có một dòng `dot_dong_gop_id`. API phiếu thu phí (`/api/receipts`) chỉ trả phiếu có dòng `phi_phai_nop_id`.
 
 ---
 
