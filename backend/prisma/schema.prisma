@@ -199,12 +199,18 @@ model PhiPhaiNop {
   soTienPhaiNop   BigInt            @map("so_tien_phai_nop")
   soTienDaNop     BigInt            @default(0) @map("so_tien_da_nop")
   trangThai       String            @default("CHUA_NOP") @map("trang_thai") @db.VarChar(20)
+  // Snapshot lúc lập: đơn giá (đ/m²) và diện tích (m²); đổi giá/diện tích sau này không ảnh hưởng kỳ cũ
+  donGia          BigInt            @default(0) @map("don_gia")
+  dienTich        Decimal           @default(0) @map("dien_tich") @db.Decimal(8, 2)
+  hanNop          DateTime?         @map("han_nop") @db.Date
+  ngayTao         DateTime          @default(now()) @map("ngay_tao") @db.Timestamptz(6)
   chiTietPhieuThu ChiTietPhieuThu[]
   hoGiaDinh       HoGiaDinh         @relation(fields: [hoGiaDinhId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   khoanThu        KhoanThu          @relation(fields: [khoanThuId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([hoGiaDinhId, khoanThuId, kyThu], map: "unique_phi_ho_ky")
   @@index([kyThu, trangThai], map: "idx_phi_phai_nop_ky")
+  @@index([hoGiaDinhId, kyThu], map: "idx_phi_phai_nop_ho")
   @@map("phi_phai_nop")
 }
 
@@ -219,6 +225,10 @@ model PhieuThu {
   nguoiThuId      Int               @map("nguoi_thu_id")
   trangThai       String            @default("HOP_LE") @map("trang_thai") @db.VarChar(20)
   lyDoHuy         String?           @map("ly_do_huy")
+  ghiChu          String?           @map("ghi_chu")
+  ngayHuy         DateTime?         @map("ngay_huy") @db.Timestamptz(6)
+  // Số lần in: 0 = chưa in, lần in đầu là bản gốc, từ lần 2 là "Bản sao"
+  soLanIn         Int               @default(0) @map("so_lan_in")
   chiTietPhieuThu ChiTietPhieuThu[]
   hoGiaDinh       HoGiaDinh         @relation(fields: [hoGiaDinhId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   nguoiThu        TaiKhoan          @relation(fields: [nguoiThuId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -239,6 +249,8 @@ model ChiTietPhieuThu {
   phiPhaiNop   PhiPhaiNop? @relation(fields: [phiPhaiNopId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   phieuThu     PhieuThu    @relation(fields: [phieuThuId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
+  @@index([phieuThuId], map: "idx_chi_tiet_phieu_thu_phieu")
+  @@index([phiPhaiNopId], map: "idx_chi_tiet_phieu_thu_phi")
   @@map("chi_tiet_phieu_thu")
 }
 

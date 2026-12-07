@@ -1,0 +1,89 @@
+### Cần extension "REST Client" trong VS Code. Chạy request 0 trước để có cookie bluemoon.sid.
+### Thứ tự gợi ý: lập danh sách phải nộp (2) -> xem khoản còn nợ (3) -> thu tiền (7) -> in (10) -> hủy (11).
+@baseUrl = http://localhost:3000
+@month = 2026-12
+
+### 0. Đăng nhập (admin / Admin@123 từ seed.sql)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "Admin@123"
+}
+
+# ===================== KHOẢN PHẢI NỘP (US17) =====================
+
+### 1. Tra cứu: một kỳ (month) hoặc khoảng kỳ (fromMonth/toMonth), lọc hộ và trạng thái
+GET {{baseUrl}}/api/dues?month={{month}}&page=1&pageSize=20
+
+### 2. Lập danh sách phải nộp cho kỳ. Gọi lại cùng kỳ: 200, chỉ tạo khoản còn thiếu (skippedCount)
+###    Không có khoản thu bắt buộc nào áp dụng trong kỳ -> 409 NO_ACTIVE_FEE
+POST {{baseUrl}}/api/dues
+Content-Type: application/json
+
+{
+  "month": "{{month}}",
+  "dueDate": "2026-12-15"
+}
+
+### 3. Nợ tồn của một hộ qua mọi kỳ (màn hình thu phí), kỳ cũ nhất lên trước
+GET {{baseUrl}}/api/dues?householdId=1&outstandingOnly=true
+
+### 4. Chi tiết một khoản phải nộp
+GET {{baseUrl}}/api/dues/1
+
+### 5. Thông báo phải nộp theo hộ (bỏ householdIds để lấy tất cả hộ trong kỳ)
+POST {{baseUrl}}/api/dues/notifications
+Content-Type: application/json
+
+{
+  "month": "{{month}}",
+  "householdIds": [1]
+}
+
+# ===================== PHIẾU THU (US18, US20, US22) =====================
+
+### 6. Danh sách phiếu thu (month = tháng của ngày thu; status HOP_LE | DA_HUY; collectedBy = id người thu)
+GET {{baseUrl}}/api/receipts?month={{month}}&page=1&pageSize=20
+
+### 7. Thu tiền: nhiều khoản một lần, được nộp thiếu. Lấy dueId từ request 3.
+###    Vượt số còn lại -> 400 AMOUNT_EXCEEDS_REMAINING; khoản đã nộp đủ -> 409 DUE_ALREADY_PAID
+###    payerName bỏ trống = tên chủ hộ; paidAt bỏ trống = bây giờ (không được ở tương lai)
+POST {{baseUrl}}/api/receipts
+Content-Type: application/json
+
+{
+  "householdId": 1,
+  "payerName": "Đỗ Anh Tuấn",
+  "note": "Nộp tiền mặt tại văn phòng BQT",
+  "items": [
+    { "dueId": 1, "amount": 100000 }
+  ]
+}
+
+### 8. Ghi bổ sung phiếu của ngày trước (được ghi nhật ký với backdated = true)
+POST {{baseUrl}}/api/receipts
+Content-Type: application/json
+
+{
+  "householdId": 1,
+  "paidAt": "2026-12-01T09:30:00+07:00",
+  "items": [
+    { "dueId": 2, "amount": 50000 }
+  ]
+}
+
+### 9. Chi tiết phiếu thu (có amountInWords, printCount)
+GET {{baseUrl}}/api/receipts/1
+
+### 10. In phiếu (HTML). Lần đầu là bản gốc, các lần sau ghi "BẢN SAO". Mở trên trình duyệt rồi Ctrl+P.
+GET {{baseUrl}}/api/receipts/1/print
+
+### 11. Hủy phiếu sai: bắt buộc lý do; tiền được hoàn lại vào các khoản phải nộp. Hủy lần 2 -> 409
+POST {{baseUrl}}/api/receipts/1/cancel
+Content-Type: application/json
+
+{
+  "reason": "Nhập sai số tiền"
+}

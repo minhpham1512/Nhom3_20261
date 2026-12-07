@@ -47,8 +47,11 @@
 - `phi_phai_nop`: Danh sách phí phải nộp từng hộ theo kỳ (`US17`, `US21`).
   - `ky_thu`: chuỗi `YYYY-MM`, tháng `01`–`12` (CHECK `chk_ky_thu_dinh_dang`). Mỗi hộ chỉ có 1 dòng phí cho mỗi khoản thu trong mỗi kỳ.
   - `trang_thai`: `CHUA_NOP` | `NOP_THIEU` | `DA_NOP`.
+  - `don_gia`, `dien_tich`: đơn giá và diện tích **tại thời điểm lập** (snapshot); đổi giá hoặc sửa diện tích sau này không làm sai số tiền các kỳ cũ. `han_nop`: hạn nộp (có thể NULL).
+  - `so_tien_da_nop` luôn trong khoảng `0..so_tien_phai_nop` (CHECK `chk_phi_da_nop_hop_le`).
 - `phieu_thu`: Ghi nhận thu tiền, in phiếu thu (`US18`, `US19`, `US20`, `US22`).
   - `trang_thai`: `HOP_LE` | `DA_HUY`. Phiếu thu **không bao giờ bị xóa**, chỉ hủy mềm; phiếu `DA_HUY` bắt buộc có `ly_do_huy`.
+  - `so_phieu` dạng `PT-YYYYMM-NNNN`, số thứ tự lấy từ sequence `phieu_thu_so_seq`. `so_lan_in`: lần in đầu là bản gốc, các lần sau là "Bản sao". `ngay_huy`, `ghi_chu`.
 - `chi_tiet_phieu_thu`: Các dòng tiền của một phiếu thu; hỗ trợ nộp thiếu.
   - Luôn thuộc một phiếu thu (`phieu_thu_id` NOT NULL).
   - Mỗi dòng trả cho **đúng một** nguồn: hoặc `phi_phai_nop_id` (phí bắt buộc), hoặc `dot_dong_gop_id` (đóng góp tự nguyện).

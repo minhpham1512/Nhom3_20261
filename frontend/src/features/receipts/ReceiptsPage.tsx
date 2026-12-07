@@ -4,10 +4,17 @@ import { useBlueMoon } from '../bluemoon/useBlueMoon'
 import { formatMoney, formatShortTrieu } from '../bluemoon/format'
 import { KpiStrip, PageHeader, SegmentedControl, StatusBadge } from '../../components/BlueMoonUI'
 import { cn } from '../../lib/cn'
+import { LiveReceiptsPage } from './LiveReceiptsPage'
 
 type ReceiptFilter = 'all' | 'ok' | 'x'
 
+/** Đăng nhập thật dùng API; chế độ demo dùng dữ liệu mẫu. */
 export const ReceiptsPage: React.FC = () => {
+  const { liveMode } = useBlueMoon()
+  return liveMode ? <LiveReceiptsPage /> : <DemoReceiptsPage />
+}
+
+const DemoReceiptsPage: React.FC = () => {
   const { receipts, validReceipts, openReceiptDrawer, flash } = useBlueMoon()
   const [filter, setFilter] = useState<ReceiptFilter>('all')
   const [limit, setLimit] = useState(25)

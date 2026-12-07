@@ -14,3 +14,9 @@ export const dateString = z
 export const money = z.number().int("Đơn giá phải là số nguyên").min(0, "Đơn giá không được âm");
 
 export const idParam = z.coerce.number().int().min(1);
+
+// Kỳ thu dạng YYYY-MM, tháng 01–12 (khớp CHECK chk_ky_thu_dinh_dang trong CSDL).
+export const monthString = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Kỳ thu phải có dạng YYYY-MM");
+
+// Query boolean: chỉ nhận "true"/"false" (z.coerce.boolean() biến mọi chuỗi khác rỗng thành true).
+export const boolQuery = z.enum(["true", "false"]).transform((v) => v === "true");
