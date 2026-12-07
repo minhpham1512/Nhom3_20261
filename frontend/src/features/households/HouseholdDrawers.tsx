@@ -6,12 +6,12 @@ import { cn } from '../../lib/cn'
 import { apiErrorMessage } from '../../lib/errors'
 import { todayIso } from '../bluemoon/liveData'
 import { ageOn, GENDERS, householdsApi } from './householdsApi'
+import { personProblem } from './personRules'
 
 type Gender = (typeof GENDERS)[number]
 
 /* ---------- Kiểm tra giống backend (households.schema.ts / households.service.ts) ---------- */
 
-const ID_RE = /^(\d{9}|\d{12})$/
 const APT_RE = /^[A-Za-z0-9-]{1,20}$/
 
 function parseArea(value: string): number | null {
@@ -21,20 +21,9 @@ function parseArea(value: string): number | null {
   return Math.abs(Math.round(n * 100) - n * 100) < 1e-6 ? n : null
 }
 
-/** Lỗi của phần thông tin người (dùng cho chủ hộ và nhân khẩu), null nếu hợp lệ. */
-function personProblem(p: { fullName: string; dateOfBirth: string; identityNumber: string }): string | null {
-  if (!p.fullName.trim()) return 'Nhập họ tên.'
-  if (!p.dateOfBirth) return 'Chọn ngày sinh.'
-  if (p.dateOfBirth > todayIso()) return 'Ngày sinh không được ở tương lai.'
-  const id = p.identityNumber.trim()
-  if (id && !ID_RE.test(id)) return 'Số CCCD/CMND gồm 9 hoặc 12 chữ số.'
-  if (!id && ageOn(p.dateOfBirth) >= 14) return 'Từ 14 tuổi trở lên phải có số CCCD.'
-  return null
-}
-
 /* ---------- Ô nhập dùng chung ---------- */
 
-const PersonFields: React.FC<{
+export const PersonFields: React.FC<{
   value: { fullName: string; dateOfBirth: string; gender: Gender; identityNumber: string }
   onChange: (patch: Partial<{ fullName: string; dateOfBirth: string; gender: Gender; identityNumber: string }>) => void
 }> = ({ value, onChange }) => {

@@ -122,7 +122,8 @@ model NhanKhau {
   isChuHo          Boolean            @default(false) @map("is_chu_ho")
   trangThai        String             @default("THUONG_TRU") @map("trang_thai") @db.VarChar(20)
   ngayTao          DateTime           @default(now()) @map("ngay_tao") @db.Timestamptz(6)
-  bienDongNhanKhau BienDongNhanKhau[]
+  bienDongNhanKhau BienDongNhanKhau[] @relation("BienDongCuaNhanKhau")
+  laChuHoMoiTrong  BienDongNhanKhau[] @relation("ChuHoMoi")
   hoGiaDinh        HoGiaDinh          @relation(fields: [hoGiaDinhId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   tamTruTamVang    TamTruTamVang[]
 
@@ -131,15 +132,20 @@ model NhanKhau {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model BienDongNhanKhau {
-  id              Int      @id @default(autoincrement())
-  nhanKhauId      Int      @map("nhan_khau_id")
-  loaiBienDong    String   @map("loai_bien_dong") @db.VarChar(50)
-  ngayBienDong    DateTime @default(dbgenerated("CURRENT_DATE")) @map("ngay_bien_dong") @db.Date
-  ghiChu          String?  @map("ghi_chu")
-  nguoiThucHienId Int      @map("nguoi_thuc_hien_id")
-  nguoiThucHien   TaiKhoan @relation(fields: [nguoiThucHienId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  nhanKhau        NhanKhau @relation(fields: [nhanKhauId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id              Int       @id @default(autoincrement())
+  nhanKhauId      Int       @map("nhan_khau_id")
+  loaiBienDong    String    @map("loai_bien_dong") @db.VarChar(50)
+  ngayBienDong    DateTime  @default(dbgenerated("CURRENT_DATE")) @map("ngay_bien_dong") @db.Date
+  ghiChu          String?   @map("ghi_chu")
+  nguoiThucHienId Int       @map("nguoi_thuc_hien_id")
+  // Chủ hộ mới khi chủ hộ chuyển đi, qua đời hoặc đổi chủ hộ
+  chuHoMoiId      Int?      @map("chu_ho_moi_id")
+  ngayTao         DateTime  @default(now()) @map("ngay_tao") @db.Timestamptz(6)
+  nguoiThucHien   TaiKhoan  @relation(fields: [nguoiThucHienId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  nhanKhau        NhanKhau  @relation("BienDongCuaNhanKhau", fields: [nhanKhauId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  chuHoMoi        NhanKhau? @relation("ChuHoMoi", fields: [chuHoMoiId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
+  @@index([nhanKhauId, ngayBienDong], map: "idx_bien_dong_nhan_khau")
   @@map("bien_dong_nhan_khau")
 }
 
@@ -152,8 +158,10 @@ model TamTruTamVang {
   denNgay        DateTime @map("den_ngay") @db.Date
   lyDo           String?  @map("ly_do")
   diaChiLienQuan String?  @map("dia_chi_lien_quan")
+  ngayTao        DateTime @default(now()) @map("ngay_tao") @db.Timestamptz(6)
   nhanKhau       NhanKhau @relation(fields: [nhanKhauId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
+  @@index([nhanKhauId, tuNgay], map: "idx_tam_tru_tam_vang_nhan_khau")
   @@map("tam_tru_tam_vang")
 }
 

@@ -1,0 +1,77 @@
+### Cần extension "REST Client" trong VS Code. Chạy request 0 trước để có cookie bluemoon.sid.
+@baseUrl = http://localhost:3000
+
+### 0. Đăng nhập (admin / Admin@123 từ seed.sql)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "Admin@123"
+}
+
+# ===================== BIẾN ĐỘNG NHÂN KHẨU (US10) =====================
+
+### 1. Lịch sử biến động của nhân khẩu (theo thứ tự thời gian)
+GET {{baseUrl}}/api/members/2/events
+
+### 2. Nhân khẩu chuyển đi (không phải chủ hộ) -> trạng thái DA_CHUYEN_DI, hồ sơ vẫn giữ
+POST {{baseUrl}}/api/members/3/events
+Content-Type: application/json
+
+{
+  "eventType": "CHUYEN_DI",
+  "eventDate": "2026-12-01",
+  "note": "Chuyển đến Đà Nẵng làm việc"
+}
+
+### 3. Đổi chủ hộ: memberId trong path là chủ hộ hiện tại.
+###    Thiếu newHeadMemberId hoặc người đó không thường trú cùng hộ -> 409 HEAD_REPLACEMENT_REQUIRED
+POST {{baseUrl}}/api/members/1/events
+Content-Type: application/json
+
+{
+  "eventType": "DOI_CHU_HO",
+  "eventDate": "2026-12-01",
+  "note": "Đổi chủ hộ theo đơn của gia đình",
+  "newHeadMemberId": 2
+}
+
+# ===================== TẠM TRÚ, TẠM VẮNG (US11) =====================
+
+### 4. Tra cứu (type TAM_TRU | TAM_VANG; currentOnly=true: chỉ bản ghi còn hiệu lực hôm nay)
+GET {{baseUrl}}/api/residence-records?householdId=1&currentOnly=false
+
+### 5. Tạm trú cho người chưa có hồ sơ -> tạo nhân khẩu TAM_TRU trong hộ. Từ 14 tuổi bắt buộc CCCD.
+POST {{baseUrl}}/api/residence-records
+Content-Type: application/json
+
+{
+  "type": "TAM_TRU",
+  "householdId": 1,
+  "newPerson": {
+    "fullName": "Trần Thị Mai",
+    "dateOfBirth": "2004-03-15",
+    "gender": "Nữ",
+    "identityNumber": "099304000123"
+  },
+  "startDate": "2026-12-01",
+  "endDate": "2027-05-31",
+  "reason": "Ở nhờ để đi học",
+  "destinationOrPermanentAddress": "Xã Hải Hậu, Nam Định"
+}
+
+### 6. Tạm vắng (chỉ với memberId). Còn hiệu lực hôm nay -> nhân khẩu chuyển TAM_VANG,
+###    hết hạn thì tự trở lại THUONG_TRU. Trùng thời gian với bản ghi cũ -> 400
+POST {{baseUrl}}/api/residence-records
+Content-Type: application/json
+
+{
+  "type": "TAM_VANG",
+  "householdId": 1,
+  "memberId": 3,
+  "startDate": "2026-12-10",
+  "endDate": "2027-01-10",
+  "reason": "Về quê chăm người nhà",
+  "destinationOrPermanentAddress": "Thái Bình"
+}
