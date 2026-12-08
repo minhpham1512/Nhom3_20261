@@ -114,6 +114,7 @@ export interface PageAction {
   label: string
   onClick: () => void
   primary?: boolean
+  disabled?: boolean
 }
 
 export const PageHeader: React.FC<{
@@ -154,8 +155,9 @@ export const PageHeader: React.FC<{
               key={act.label}
               type="button"
               onClick={act.onClick}
+              disabled={act.disabled}
               className={cn(
-                'inline-flex h-[36px] items-center gap-[7px] rounded-[10px] border px-[14px] text-[14px] font-semibold transition-[background-color] duration-150',
+                'inline-flex h-[36px] items-center gap-[7px] rounded-[10px] border px-[14px] text-[14px] font-semibold transition-[background-color] duration-150 disabled:cursor-not-allowed disabled:opacity-60',
                 act.primary
                   ? 'border-[var(--primary)] bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)]'
                   : 'border-[var(--line-input)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-button-hover)]',
