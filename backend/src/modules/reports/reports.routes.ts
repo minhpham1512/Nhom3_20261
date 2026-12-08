@@ -5,6 +5,9 @@ import { feeReportQuery } from "./reports.schema.js";
 import { buildFeeReportData } from "./reports.service.js";
 import { renderFeeReportPdf } from "./fee-report.pdf.js";
 import { renderFeeReportXlsx } from "./fee-report.xlsx.js";
+import { residentReportQuery } from "./resident-report.schema.js";
+import { buildResidentReport } from "./resident-report.service.js";
+import { renderTableReportXlsx } from "./resident-report.xlsx.js";
 
 export const reportsRouter = Router();
 
@@ -21,4 +24,11 @@ reportsRouter.get("/fees", requireRoles("ADMIN", "KE_TOAN", "TRUONG_BQT"), async
   const out = OUTPUT[q.format];
   const buffer = await out.render(data);
   res.type(out.type).attachment(`bao-cao-thu-phi_${q.from}_${q.to}.${q.format}`).send(buffer);
+});
+
+// US12: hộ, nhân khẩu tại ngày chốt, hoặc tạm trú/tạm vắng trong khoảng thời gian; chỉ Excel.
+reportsRouter.get("/residents", requireRoles("TRUONG_BQT", "ADMIN"), async (req, res) => {
+  const report = await buildResidentReport(parse(residentReportQuery, req.query), req.user!.id);
+  const buffer = await renderTableReportXlsx(report);
+  res.type(OUTPUT.xlsx.type).attachment(report.fileName).send(buffer);
 });

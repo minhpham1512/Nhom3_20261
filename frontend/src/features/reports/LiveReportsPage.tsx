@@ -5,8 +5,10 @@ import { KpiStrip, PageHeader, SectionNotice, SegmentedControl } from '../../com
 import { INPUT_CLASS } from '../../components/formStyles'
 import { cn } from '../../lib/cn'
 import { apiErrorMessage } from '../../lib/errors'
+import { useAuth } from '../auth/useAuth'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
 import { LineChartCard } from './LineChartCard'
+import { ResidentReportSection } from './ResidentReportSection'
 import {
   PERIOD_LABEL,
   type PeriodType,
@@ -34,6 +36,9 @@ const ratePercent = (collected: number, due: number) => (due ? (collected / due)
 /** Trang Báo cáo khi đăng nhập thật: GET /api/stats (US25), xuất file qua GET /api/reports/fees (US26). */
 export const LiveReportsPage: React.FC = () => {
   const { flash } = useBlueMoon()
+  const { user } = useAuth()
+  // Báo cáo hộ và nhân khẩu (US12) chỉ dành cho Trưởng BQT và Admin
+  const canExportResidents = user?.role === 'TRUONG_BQT' || user?.role === 'ADMIN'
   const [periodType, setPeriodType] = useState<PeriodType>('MONTH')
   const [year, setYear] = useState(THIS_YEAR)
   // Định dạng đang xuất; khác null thì khoá cả hai nút để không gửi trùng request
@@ -247,6 +252,8 @@ export const LiveReportsPage: React.FC = () => {
           />
         </div>
       </section>
+
+      {canExportResidents && <ResidentReportSection />}
     </>
   )
 }
