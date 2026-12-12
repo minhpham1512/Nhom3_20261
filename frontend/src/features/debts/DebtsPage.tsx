@@ -6,10 +6,17 @@ import { BILLING_MONTHS } from '../bluemoon/seed'
 import { formatMoney, formatShortTrieu } from '../bluemoon/format'
 import { KpiStrip, PageHeader, SegmentedControl, StatusBadge } from '../../components/BlueMoonUI'
 import { cn } from '../../lib/cn'
+import { LiveDebtsPage } from './LiveDebtsPage'
 
 type DebtFilter = 'all' | 'old' | 'cur'
 
+/** Đăng nhập thật dùng API /api/debts; chế độ demo dùng dữ liệu mẫu. */
 export const DebtsPage: React.FC = () => {
+  const { liveMode } = useBlueMoon()
+  return liveMode ? <LiveDebtsPage /> : <DemoDebtsPage />
+}
+
+const DemoDebtsPage: React.FC = () => {
   const [searchParams] = useSearchParams()
   const initialFilter = searchParams.get('filter')
   const [filter, setFilter] = useState<DebtFilter>(() =>
