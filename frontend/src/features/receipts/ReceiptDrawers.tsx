@@ -96,10 +96,14 @@ interface LineState {
 export const CollectDrawer: React.FC<{
   onClose: () => void
   onCreated: (r: Receipt) => void
-}> = ({ onClose, onCreated }) => {
+  /** Hộ chọn sẵn, ví dụ khi bấm "Thu tiền" ở trang Công nợ. */
+  initialHousehold?: { id: number; apartmentCode: string; headName?: string }
+}> = ({ onClose, onCreated, initialHousehold }) => {
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
-  const [household, setHousehold] = useState<{ id: number; apartmentCode: string; headName?: string } | null>(null)
+  const [household, setHousehold] = useState<{ id: number; apartmentCode: string; headName?: string } | null>(
+    initialHousehold ?? null,
+  )
 
   const households = useHouseholdList({ q: deferredQuery, status: 'ALL', page: 1 })
   const dues = useOutstandingDues(household?.id ?? null)

@@ -2,7 +2,7 @@
 ' US24 - Tra cứu lịch sử nộp phí của hộ (receipts.service.ts > listHouseholdReceiptHistory)
 autonumber
 actor "Kế toán / Trưởng BQT" as U
-participant "HouseholdDetailPage\n(React)" as FE
+participant "PaymentHistorySection\n(trong LiveHouseholdDetailPage)" as FE
 participant "householdReceiptsRouter\n+ requireRoles(ADMIN, KE_TOAN, TRUONG_BQT)" as API
 participant "receipts.service" as SVC
 database "PostgreSQL" as DB
