@@ -1,4 +1,5 @@
 import type {
+  DebtListResponse,
   Due,
   DueListResponse,
   DueStatus,
@@ -60,6 +61,18 @@ export const billingApi = {
   createReceipt: (body: ReceiptCreateRequest) => api.post<Receipt>('/receipts', body).then((r) => r.data),
   cancelReceipt: (id: number, reason: string) =>
     api.post<Receipt>(`/receipts/${id}/cancel`, { reason }).then((r) => r.data),
+  /** US21: công nợ nhóm theo hộ. Dùng month hoặc fromMonth/toMonth, không dùng cùng lúc. */
+  listDebts: (params: {
+    month?: string
+    fromMonth?: string
+    toMonth?: string
+    householdId?: number
+    page?: number
+    pageSize?: number
+  }) => api.get<DebtListResponse>('/debts', { params }).then((r) => r.data),
+  /** US24: lịch sử phiếu thu của một hộ, cũ trước; gồm cả phiếu đã hủy. */
+  listHouseholdReceipts: (householdId: number, params: { year?: number; feeId?: number; page?: number; pageSize?: number }) =>
+    api.get<ReceiptListResponse>(`/households/${householdId}/receipts`, { params }).then((r) => r.data),
   /** Đường dẫn trang in (HTML); mở ở tab mới, cookie phiên đi kèm vì cùng origin qua proxy. */
   printUrl: (id: number) => `/api/receipts/${id}/print`,
 }
@@ -103,6 +116,39 @@ export function useReceiptList(params: { month: string; status: ReceiptStatus | 
       status: params.status === 'ALL' ? undefined : params.status,
       page: params.page,
       pageSize: 20,
+    }),
+  )
+}
+
+/** Bộ lọc kỳ của trang Công nợ: mọi kỳ, một kỳ, hoặc một khoảng kỳ. */
+export type DebtPeriod =
+  | { mode: 'all' }
+  | { mode: 'month'; month: string }
+  | { mode: 'range'; fromMonth: string; toMonth: string }
+
+export function useDebtList(params: { period: DebtPeriod; page: number; pageSize: number; version: number }) {
+  const { period } = params
+  return useLoadable(JSON.stringify(params), () =>
+    billingApi.listDebts({
+      ...(period.mode === 'month' ? { month: period.month || undefined } : {}),
+      ...(period.mode === 'range'
+        ? { fromMonth: period.fromMonth || undefined, toMonth: period.toMonth || undefined }
+        : {}),
+      page: params.page,
+      pageSize: params.pageSize,
+    }),
+  )
+}
+
+export function useHouseholdReceiptHistory(
+  householdId: number | null,
+  params: { year: number | null; page: number; pageSize: number; version: number },
+) {
+  return useLoadable(householdId === null ? null : JSON.stringify({ householdId, ...params }), () =>
+    billingApi.listHouseholdReceipts(householdId!, {
+      year: params.year ?? undefined,
+      page: params.page,
+      pageSize: params.pageSize,
     }),
   )
 }
