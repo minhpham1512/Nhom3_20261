@@ -1,0 +1,85 @@
+@startuml usecase-ep03
+' EP03 - Thu phí & đóng góp (US14-US22, US24-US26)
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor<<chuaMerge>> #EEEEEE
+  BorderColor<<chuaMerge>> #999999
+  FontColor<<chuaMerge>> #777777
+}
+
+actor "Kế toán" as KeToan
+actor "Admin" as Admin
+actor "Trưởng BQT" as TruongBQT
+Admin -|> KeToan : (cùng quyền ghi)
+
+rectangle "EP03 - Thu phí & đóng góp" {
+  usecase "Xem khoản thu, lịch sử đơn giá" as ListFee
+  usecase "Tạo khoản thu bắt buộc" as AddFee
+  usecase "Cập nhật đơn giá" as EditFee
+  usecase "Xác nhận đơn giá ngoài khung\n2.500-16.500 đ/m²" as WarnPrice
+  usecase "Ngừng / kích hoạt khoản thu" as FeeStatus
+
+  usecase "Xem đợt đóng góp" as ListCamp
+  usecase "Tạo đợt đóng góp tự nguyện" as AddCamp
+
+  usecase "Lập danh sách phải nộp theo tháng" as AddDue
+  usecase "Tra cứu khoản phải nộp" as ListDue
+  usecase "Tạo thông báo phải nộp" as Notify
+
+  usecase "Ghi nhận thu phí, lập phiếu thu" as AddRcpt
+  usecase "Kiểm tra số tiền <= còn phải nộp" as CheckAmt
+  usecase "Cập nhật trạng thái khoản phải nộp" as UpdDue
+  usecase "Tra cứu phiếu thu" as ListRcpt
+  usecase "In phiếu thu" as PrintRcpt
+  usecase "Hủy phiếu thu (có lý do)" as CancelRcpt
+
+  usecase "Ghi nhận đóng góp" as AddContrib
+  usecase "Xác nhận nhập sau khi đợt kết thúc" as LateContrib
+  usecase "Hủy đóng góp nhập sai" as CancelContrib
+  usecase "Tra cứu đóng góp" as ListContrib
+
+  usecase "Theo dõi hộ chưa nộp / nộp thiếu" <<chuaMerge>> as Debt
+  usecase "Thống kê thu phí & đóng góp" <<chuaMerge>> as Stats
+  usecase "Xuất báo cáo thu phí Excel/PDF" <<chuaMerge>> as FeeReport
+}
+
+KeToan --> ListFee
+KeToan --> AddFee
+KeToan --> EditFee
+KeToan --> FeeStatus
+WarnPrice .> AddFee : <<extend>>
+WarnPrice .> EditFee : <<extend>>
+
+KeToan --> ListCamp
+KeToan --> AddCamp
+
+KeToan --> AddDue
+KeToan --> ListDue
+KeToan --> Notify
+
+KeToan --> AddRcpt
+KeToan --> ListRcpt
+KeToan --> CancelRcpt
+AddRcpt ..> CheckAmt : <<include>>
+AddRcpt ..> UpdDue : <<include>>
+CancelRcpt ..> UpdDue : <<include>>
+PrintRcpt .> ListRcpt : <<extend>>
+
+KeToan --> AddContrib
+KeToan --> CancelContrib
+KeToan --> ListContrib
+LateContrib .> AddContrib : <<extend>>
+
+KeToan --> Debt
+KeToan --> Stats
+FeeReport .> Stats : <<extend>>
+
+TruongBQT --> ListFee
+TruongBQT --> ListCamp
+TruongBQT --> ListDue
+TruongBQT --> ListRcpt
+TruongBQT --> ListContrib
+TruongBQT --> Stats
+@enduml

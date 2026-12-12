@@ -1,0 +1,22 @@
+@startuml sequence-lich-su-nop-phi
+' US24 - Tra cứu lịch sử nộp phí của hộ (receipts.service.ts > listHouseholdReceiptHistory)
+autonumber
+actor "Kế toán / Trưởng BQT" as U
+participant "HouseholdDetailPage\n(React)" as FE
+participant "householdReceiptsRouter\n+ requireRoles(ADMIN, KE_TOAN, TRUONG_BQT)" as API
+participant "receipts.service" as SVC
+database "PostgreSQL" as DB
+
+U -> FE : Mở hộ, chọn năm / khoản thu
+FE -> API : GET /api/households/{id}/receipts?year=&feeId=&page=
+API -> API : Kiểm tra phiên + vai trò, validate id và query
+API -> SVC : listHouseholdReceiptHistory(id, query)
+SVC -> DB : Tìm hộ theo id
+alt không có hộ
+  SVC --> FE : 404 RESOURCE_NOT_FOUND
+end
+SVC -> DB : COUNT + SELECT phieu_thu của hộ\n(lọc năm theo giờ VN, lọc khoản thu)\nORDER BY ngay_thu ASC
+SVC --> API : Danh sách phiếu (gồm cả DA_HUY)
+API --> FE : 200 OK
+FE --> U : Lịch sử theo thời gian; phiếu hủy gắn nhãn "Đã hủy"
+@enduml

@@ -1,0 +1,40 @@
+@startuml sequence-thu-phi
+' US18 - Ghi nhận thu phí và tạo phiếu thu (receipts.service.ts > createReceipt)
+autonumber
+actor "Kế toán" as KT
+participant "ReceiptsPage\n(React)" as FE
+participant "receiptsRouter\n+ authenticate\n+ requireRoles(KE_TOAN, ADMIN)" as API
+participant "receipts.service" as SVC
+database "PostgreSQL" as DB
+
+KT -> FE : Chọn hộ, các khoản phải nộp, số tiền
+FE -> API : POST /api/receipts {householdId, items[], paidAt, payerName}
+API -> API : Kiểm tra phiên + vai trò, validate (zod)
+alt không đủ quyền
+  API --> FE : 403 FORBIDDEN
+end
+API -> SVC : createReceipt(body, userId)
+SVC -> SVC : paidAt không ở tương lai?
+SVC -> DB : Lấy hộ + chủ hộ
+alt không có hộ
+  SVC --> FE : 404 RESOURCE_NOT_FOUND
+end
+group BEGIN TRANSACTION
+  SVC -> DB : SELECT ... phi_phai_nop FOR UPDATE
+  loop mỗi item
+    SVC -> SVC : khoản thuộc hộ? đã nộp hết? số tiền <= còn lại?
+    alt đã nộp hết
+      SVC --> FE : 409 DUE_ALREADY_PAID
+    else vượt số còn lại
+      SVC --> FE : 400 AMOUNT_EXCEEDS_REMAINING
+    end
+  end
+  SVC -> DB : nextval('phieu_thu_so_seq') -> số phiếu
+  SVC -> DB : INSERT phieu_thu + chi tiết
+  SVC -> DB : UPDATE phi_phai_nop (đã nộp, trạng thái)
+  SVC -> DB : INSERT nhat_ky_thao_tac
+end
+SVC --> API : Phiếu thu
+API --> FE : 201 Created
+FE --> KT : Hiển thị phiếu, cho phép in (GET /api/receipts/{id}/print)
+@enduml

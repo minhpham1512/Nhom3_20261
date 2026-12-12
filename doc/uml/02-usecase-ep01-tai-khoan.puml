@@ -1,0 +1,60 @@
+@startuml usecase-ep01
+' EP01 - Tài khoản, phân quyền, nhật ký (US01-US06)
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+
+actor "Người dùng" as User
+actor "Admin" as Admin
+actor "Trưởng BQT" as TruongBQT
+Admin -up-|> User
+TruongBQT -up-|> User
+
+rectangle "EP01 - Tài khoản & phân quyền" {
+  usecase "Đăng nhập" as Login
+  usecase "Khóa tạm 15 phút\nsau 5 lần sai" as Lock
+  usecase "Đăng xuất" as Logout
+  usecase "Xem thông tin cá nhân" as ViewMe
+  usecase "Cập nhật thông tin cá nhân" as EditMe
+  usecase "Đổi mật khẩu" as ChangePwd
+  usecase "Bắt buộc đổi mật khẩu tạm" as ForcePwd
+
+  usecase "Xem danh sách / chi tiết tài khoản" as ListUsers
+  usecase "Tạo tài khoản thành viên BQT" as CreateUser
+  usecase "Gán / đổi vai trò" as Role
+  usecase "Vô hiệu hóa / kích hoạt tài khoản" as Status
+  usecase "Đặt lại mật khẩu" as Reset
+  usecase "Hủy mọi phiên của tài khoản" as KillSess
+  usecase "Bảo vệ Admin cuối cùng" as LastAdmin
+
+  usecase "Tra cứu nhật ký thao tác" as Audit
+  usecase "Ghi nhật ký thao tác" as WriteAudit
+}
+
+User --> Login
+User --> Logout
+User --> ViewMe
+User --> EditMe
+User --> ChangePwd
+Lock .> Login : <<extend>>
+ForcePwd .> Login : <<extend>>
+
+Admin --> ListUsers
+Admin --> CreateUser
+Admin --> Role
+Admin --> Status
+Admin --> Reset
+Role ..> KillSess : <<include>>
+Status ..> KillSess : <<include>>
+Reset ..> KillSess : <<include>>
+Role ..> LastAdmin : <<include>>
+Status ..> LastAdmin : <<include>>
+
+CreateUser ..> WriteAudit : <<include>>
+Role ..> WriteAudit : <<include>>
+Status ..> WriteAudit : <<include>>
+Reset ..> WriteAudit : <<include>>
+EditMe ..> WriteAudit : <<include>>
+
+TruongBQT --> Audit
+@enduml
