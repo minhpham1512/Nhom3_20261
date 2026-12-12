@@ -9,7 +9,8 @@ import { contributionsRouter } from "./modules/contributions/contributions.route
 import { duesRouter } from "./modules/dues/dues.routes.js";
 import { householdsRouter, membersRouter } from "./modules/households/households.routes.js";
 import { feesRouter } from "./modules/fees/fees.routes.js";
-import { receiptsRouter } from "./modules/receipts/receipts.routes.js";
+import { householdReceiptsRouter, receiptsRouter } from "./modules/receipts/receipts.routes.js";
+import { debtsRouter } from "./modules/debts/debts.routes.js";
 import { memberEventsRouter, residenceRecordsRouter } from "./modules/residency/residency.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 
@@ -52,9 +53,11 @@ app.use("/api/fees", feesRouter);
 app.use("/api/contribution-campaigns", campaignsRouter);
 app.use("/api/contributions", contributionsRouter);
 app.use("/api/households", householdsRouter);
+app.use("/api/households", householdReceiptsRouter);
 app.use("/api/members", membersRouter);
 app.use("/api/dues", duesRouter);
 app.use("/api/receipts", receiptsRouter);
+app.use("/api/debts", debtsRouter);
 app.use("/api/members", memberEventsRouter);
 app.use("/api/residence-records", residenceRecordsRouter);
 
