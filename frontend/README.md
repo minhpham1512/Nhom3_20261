@@ -38,7 +38,18 @@ src/
 │  └─ routes.tsx         # cấu hình các trang trong MainLayout: đường dẫn, tiêu đề, icon, vai trò
 ├─ features/             # mỗi chức năng một thư mục
 │  ├─ auth/              # AuthContext, ProtectedRoute, LoginPage, ForceChangePasswordPage
-│  └─ dashboard/         # DashboardPage
+│  ├─ bluemoon/          # BlueMoonContext: dữ liệu dùng chung, chế độ demo (seed.ts) và chế độ thật (liveData.ts)
+│  ├─ dashboard/         # DashboardPage
+│  ├─ households/        # danh sách hộ, chi tiết hộ, nhân khẩu
+│  ├─ residency/         # biến động nhân khẩu, tạm trú / tạm vắng
+│  ├─ fees/              # khoản thu bắt buộc
+│  ├─ campaigns/         # đợt đóng góp tự nguyện và khoản đóng góp
+│  ├─ receipts/          # danh sách phải nộp, thu phí, phiếu thu, lịch sử nộp phí của hộ
+│  ├─ debts/             # công nợ theo hộ
+│  ├─ ledger/            # sổ thu
+│  ├─ reports/           # báo cáo, thống kê
+│  ├─ users/             # quản lý tài khoản, nhật ký thao tác
+│  └─ theme/             # giao diện sáng / tối
 ├─ layouts/              # AuthLayout (trang đăng nhập), MainLayout (sidebar + header)
 ├─ lib/
 │  ├─ client.ts          # axios instance gọi /api, xử lý 401/403 tập trung
