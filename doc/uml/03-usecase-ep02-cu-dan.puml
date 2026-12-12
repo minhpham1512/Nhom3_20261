@@ -1,0 +1,73 @@
+@startuml usecase-ep02
+' EP02 - Quản lý cư dân (US07-US13, US23)
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor<<chuaMerge>> #EEEEEE
+  BorderColor<<chuaMerge>> #999999
+  FontColor<<chuaMerge>> #777777
+}
+
+actor "Cán bộ cư dân" as CanBo
+actor "Admin" as Admin
+actor "Trưởng BQT" as TruongBQT
+actor "Kế toán" as KeToan
+Admin -|> CanBo : (cùng quyền ghi)
+
+rectangle "EP02 - Quản lý cư dân" {
+  usecase "Xem danh sách hộ\n(phân trang, lọc)" as ListHH
+  usecase "Xem chi tiết hộ" as ViewHH
+  usecase "Thêm hộ gia đình" as AddHH
+  usecase "Cập nhật thông tin hộ" as EditHH
+  usecase "Ngừng quản lý hộ" as StopHH
+  usecase "Kiểm tra hộ còn nợ" as CheckDebt
+  usecase "Kiểm tra căn hộ đang có hộ ở" as CheckApt
+
+  usecase "Xem nhân khẩu trong hộ" as ListMem
+  usecase "Thêm nhân khẩu" as AddMem
+  usecase "Cập nhật nhân khẩu" as EditMem
+  usecase "Kiểm tra trùng CCCD" as CheckCCCD
+
+  usecase "Ghi nhận biến động\n(sinh mới, chuyển đi, qua đời...)" as Event
+  usecase "Chọn chủ hộ mới" as NewHead
+  usecase "Xem lịch sử biến động" as ViewEvent
+
+  usecase "Đăng ký tạm trú / tạm vắng" as AddRes
+  usecase "Tra cứu tạm trú / tạm vắng" as ListRes
+
+  usecase "Xuất báo cáo Excel hộ/nhân khẩu" <<chuaMerge>> as Report
+  usecase "Nhập hộ, nhân khẩu từ Excel" <<chuaMerge>> as Import
+  usecase "Tìm kiếm theo mã căn hộ,\ntên, CCCD" <<chuaMerge>> as Search
+}
+
+CanBo --> ListHH
+CanBo --> ViewHH
+CanBo --> AddHH
+CanBo --> EditHH
+CanBo --> StopHH
+CanBo --> ListMem
+CanBo --> AddMem
+CanBo --> EditMem
+CanBo --> Event
+CanBo --> ViewEvent
+CanBo --> AddRes
+CanBo --> ListRes
+CanBo --> Report
+CanBo --> Import
+CanBo --> Search
+
+AddHH ..> CheckApt : <<include>>
+StopHH ..> CheckDebt : <<include>>
+AddMem ..> CheckCCCD : <<include>>
+EditMem ..> CheckCCCD : <<include>>
+NewHead .> Event : <<extend>>\n[chủ hộ rời hộ]
+
+TruongBQT --> ListHH
+TruongBQT --> ViewHH
+TruongBQT --> ListMem
+TruongBQT --> ViewEvent
+TruongBQT --> ListRes
+KeToan --> ListHH
+KeToan --> ViewHH
+@enduml

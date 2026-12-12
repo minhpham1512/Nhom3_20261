@@ -1,0 +1,32 @@
+@startuml activity-dang-nhap
+' US02 - Đăng nhập (auth.service.ts > login)
+start
+:Nhập tên đăng nhập, mật khẩu;
+:POST /api/auth/login;
+if (Tài khoản tồn tại và đang hoạt động?) then (không)
+  :401 INVALID_CREDENTIALS;
+  stop
+endif
+if (khoa_den_thoi_gian > hiện tại?) then (có)
+  :423 ACCOUNT_LOCKED (kèm lockedUntil);
+  stop
+endif
+if (Mật khẩu đúng?) then (sai)
+  :Tăng số lần sai\n(đặt lại về 1 nếu khóa cũ đã hết hạn);
+  if (Số lần sai >= 5?) then (có)
+    :Khóa 15 phút;
+    :423 ACCOUNT_LOCKED;
+  else (không)
+    :401 INVALID_CREDENTIALS;
+  endif
+  stop
+endif
+:Đặt lại bộ đếm sai, xóa khóa;
+:Hủy phiên cũ, tạo phiên mới\n(cookie bluemoon.sid, 30 phút rolling);
+if (Phải đổi mật khẩu tạm?) then (có)
+  :Chuyển tới màn hình đổi mật khẩu\n(API khác trả 403 PASSWORD_CHANGE_REQUIRED);
+else (không)
+  :Vào Dashboard theo vai trò;
+endif
+stop
+@enduml

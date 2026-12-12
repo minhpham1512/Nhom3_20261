@@ -13,6 +13,13 @@ export const listReceiptsQuery = z.object({
   ...pageQuery,
 });
 
+// GET /api/households/{householdId}/receipts (US24): lọc theo năm (giờ Việt Nam) hoặc khoản thu.
+export const householdReceiptHistoryQuery = z.object({
+  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  feeId: z.coerce.number().int().min(1).optional(),
+  ...pageQuery,
+});
+
 const receiptItemInput = z
   .object({
     dueId: z.number().int().min(1),

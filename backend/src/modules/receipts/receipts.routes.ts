@@ -4,6 +4,7 @@ import { parse } from "../../middleware/validate.js";
 import { AppError } from "../../lib/errors.js";
 import { idParam } from "../../lib/schemas.js";
 import {
+  householdReceiptHistoryQuery,
   listReceiptsQuery,
   printQuery,
   receiptCancelBody,
@@ -16,6 +17,14 @@ export const receiptsRouter = Router();
 
 const canRead = requireRoles("ADMIN", "KE_TOAN", "TRUONG_BQT");
 const canWrite = requireRoles("KE_TOAN", "ADMIN");
+
+// Gắn tại /api/households, sau householdsRouter: GET /api/households/:householdId/receipts (US24)
+export const householdReceiptsRouter = Router();
+
+householdReceiptsRouter.get("/:householdId/receipts", canRead, async (req, res) => {
+  const householdId = parse(idParam, req.params.householdId, "householdId");
+  res.json(await receipts.listHouseholdReceiptHistory(householdId, parse(householdReceiptHistoryQuery, req.query)));
+});
 
 receiptsRouter.get("/", canRead, async (req, res) => {
   res.json(await receipts.listReceipts(parse(listReceiptsQuery, req.query)));
