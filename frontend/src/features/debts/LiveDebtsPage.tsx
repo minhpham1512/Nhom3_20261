@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CalendarRange, ChevronDown, ChevronRight, House, ListChecks, Wallet } from 'lucide-react'
 import type { HouseholdDebt } from '@shared'
 import { useAuth } from '../auth/useAuth'
@@ -9,7 +9,7 @@ import { KpiStrip, PageHeader, SectionNotice, SegmentedControl, StatusBadge } fr
 import { INPUT_CLASS } from '../../components/formStyles'
 import { cn } from '../../lib/cn'
 import { CollectDrawer } from '../receipts/ReceiptDrawers'
-import { currentMonth, monthLabel, useDebtList, type DebtPeriod } from '../receipts/receiptsApi'
+import { currentMonth, monthLabel, previousMonth, useDebtList, type DebtPeriod } from '../receipts/receiptsApi'
 
 type PeriodMode = DebtPeriod['mode']
 
@@ -38,12 +38,15 @@ export const LiveDebtsPage: React.FC = () => {
   const { user } = useAuth()
   const { flash } = useBlueMoon()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const canCollect = user?.role === 'ADMIN' || user?.role === 'KE_TOAN'
 
-  const [mode, setMode] = useState<PeriodMode>('all')
+  // Dashboard liên kết tới đây với ?filter=old cho "nợ quá hạn": các kỳ trước kỳ hiện tại.
+  const isOverdueLink = searchParams.get('filter') === 'old'
+  const [mode, setMode] = useState<PeriodMode>(isOverdueLink ? 'range' : 'all')
   const [month, setMonth] = useState(currentMonth())
   const [fromMonth, setFromMonth] = useState('')
-  const [toMonth, setToMonth] = useState(currentMonth())
+  const [toMonth, setToMonth] = useState(isOverdueLink ? previousMonth(currentMonth()) : currentMonth())
   const [page, setPage] = useState(1)
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
   const [collectFor, setCollectFor] = useState<HouseholdDebt | null>(null)

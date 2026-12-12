@@ -31,6 +31,12 @@ export function currentMonth(): string {
 /** YYYY-MM → MM/YYYY */
 export const monthLabel = (month: string) => `${month.slice(5)}/${month.slice(0, 4)}`
 
+/** Kỳ liền trước một kỳ YYYY-MM. */
+export function previousMonth(month: string): string {
+  const [y, m] = month.split('-').map(Number)
+  return m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`
+}
+
 /** Thời điểm ISO → dd/mm/yyyy HH:mm theo giờ máy. */
 export function dateTimeDisplay(iso: string): string {
   const d = new Date(iso)
