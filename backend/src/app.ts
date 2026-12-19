@@ -17,6 +17,8 @@ import { reportsRouter } from "./modules/reports/reports.routes.js";
 import { memberEventsRouter, residenceRecordsRouter } from "./modules/residency/residency.routes.js";
 import { statsRouter } from "./modules/stats/stats.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
+import { utilityChargesRouter } from "./modules/utilities/utilities.routes.js";
+import { vehiclesRouter } from "./modules/vehicles/vehicles.routes.js";
 
 export const app = express();
 
@@ -68,6 +70,8 @@ app.use("/api/members", memberEventsRouter);
 app.use("/api/residence-records", residenceRecordsRouter);
 app.use("/api/stats", statsRouter);
 app.use("/api/reports", reportsRouter);
+app.use("/api/vehicles", vehiclesRouter);
+app.use("/api/utility-charges", utilityChargesRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

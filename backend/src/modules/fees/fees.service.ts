@@ -3,7 +3,8 @@ import type { z } from "zod";
 import { prisma } from "../../lib/db.js";
 import { AppError, notFound } from "../../lib/errors.js";
 import { parseDateOnly, today, toDateOnly } from "../../lib/dates.js";
-import type { feeCreateBody, feeUpdateBody } from "./fees.schema.js";
+import { UNIT_OF, type CalculationMethod, type feeCreateBody, type feeUpdateBody } from "./fees.schema.js";
+import type { VehicleType } from "../vehicles/vehicles.schema.js";
 
 // Khung giá hợp lệ của phí dịch vụ (VND/m²/tháng) — ngoài khung chỉ cảnh báo, không chặn.
 const SERVICE_FEE_MIN = 2500;
@@ -33,8 +34,10 @@ function toFee(row: FeeRow) {
     name: row.tenKhoanThu,
     type: "BAT_BUOC" as const,
     category: row.phanLoai as "SERVICE_FEE" | "OTHER",
+    calculationMethod: row.cachTinh as CalculationMethod,
+    vehicleType: (row.loaiXe as VehicleType | null) ?? null,
     ...currentPrice(row),
-    unit: "VND/m2/thang" as const,
+    unit: UNIT_OF[row.cachTinh as CalculationMethod],
     billingCycle: "MONTHLY" as const,
     status: row.trangThai as "HOAT_DONG" | "NGUNG_AP_DUNG",
   };
@@ -61,6 +64,31 @@ async function assertNameFree(name: string, exceptId?: number) {
   if (dup) throw new AppError(409, "FEE_NAME_EXISTS", "Tên khoản thu đã tồn tại.");
 }
 
+/** Mỗi loại xe chỉ có một khoản phí gửi xe đang hoạt động, tránh tính phí một xe hai lần. */
+async function assertVehicleFeeFree(vehicleType: string | null, exceptId?: number) {
+  if (!vehicleType) return;
+  const dup = await prisma.khoanThu.findFirst({
+    where: {
+      loaiKhoanThu: "BAT_BUOC",
+      cachTinh: "THEO_SO_XE",
+      loaiXe: vehicleType,
+      trangThai: "HOAT_DONG",
+      ...(exceptId ? { id: { not: exceptId } } : {}),
+    },
+    select: { tenKhoanThu: true },
+  });
+  if (dup) {
+    throw new AppError(
+      409,
+      "VEHICLE_FEE_EXISTS",
+      `Loại xe này đã có khoản phí gửi xe đang hoạt động ("${dup.tenKhoanThu}").`,
+    );
+  }
+}
+
+const fieldError = (field: string, message: string) =>
+  new AppError(400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", { fields: [{ field, message }] });
+
 function assertPriceInRange(category: string, unitPrice: number, confirmed: boolean) {
   if (category !== "SERVICE_FEE" || confirmed) return;
   if (unitPrice < SERVICE_FEE_MIN || unitPrice > SERVICE_FEE_MAX) {
@@ -81,12 +109,14 @@ async function existingUserId(id: number | null) {
 
 export async function listFees(q: {
   status?: "HOAT_DONG" | "NGUNG_AP_DUNG";
+  calculationMethod?: CalculationMethod;
   page: number;
   pageSize: number;
 }) {
   const where: Prisma.KhoanThuWhereInput = {
     loaiKhoanThu: "BAT_BUOC",
     ...(q.status ? { trangThai: q.status } : {}),
+    ...(q.calculationMethod ? { cachTinh: q.calculationMethod } : {}),
   };
   const [total, rows] = await Promise.all([
     prisma.khoanThu.count({ where }),
@@ -106,8 +136,11 @@ export async function getFee(id: number) {
 }
 
 export async function createFee(body: z.infer<typeof feeCreateBody>, userId: number | null) {
+  // Khoản NHAP_TAY không có đơn giá: lưu 0, mốc giá đầu tiên chỉ đánh dấu ngày bắt đầu áp dụng.
+  const unitPrice = body.unitPrice ?? 0;
   await assertNameFree(body.name);
-  assertPriceInRange(body.category, body.unitPrice, body.confirmPriceWarning);
+  await assertVehicleFeeFree(body.vehicleType ?? null);
+  assertPriceInRange(body.category, unitPrice, body.confirmPriceWarning);
   const creator = await existingUserId(userId);
 
   const row = await prisma.khoanThu.create({
@@ -115,12 +148,14 @@ export async function createFee(body: z.infer<typeof feeCreateBody>, userId: num
       tenKhoanThu: body.name,
       loaiKhoanThu: "BAT_BUOC",
       phanLoai: body.category,
-      donGia: body.unitPrice,
-      donViTinh: body.unit,
+      cachTinh: body.calculationMethod,
+      loaiXe: body.vehicleType ?? null,
+      donGia: unitPrice,
+      donViTinh: UNIT_OF[body.calculationMethod],
       ngayApDung: parseDateOnly(body.effectiveFrom),
       lichSuDonGia: {
         create: {
-          donGia: body.unitPrice,
+          donGia: unitPrice,
           ngayHieuLuc: parseDateOnly(body.effectiveFrom),
           nguoiTaoId: creator,
         },
@@ -140,6 +175,33 @@ export async function updateFee(
 
   if (body.name !== undefined && fee.trangThai === "HOAT_DONG") {
     await assertNameFree(body.name, id);
+  }
+
+  // Đổi cách tính / loại xe (NV5): chỉ khi khoản thu chưa lập kỳ phải nộp nào, để số tiền các kỳ
+  // đã lập không mâu thuẫn với cách tính mới.
+  const method = body.calculationMethod ?? (fee.cachTinh as CalculationMethod);
+  const vehicle =
+    body.vehicleType !== undefined
+      ? body.vehicleType
+      : body.calculationMethod && body.calculationMethod !== "THEO_SO_XE"
+        ? null
+        : fee.loaiXe;
+  const methodChanged = method !== fee.cachTinh || vehicle !== fee.loaiXe;
+  if (methodChanged) {
+    if (method === "THEO_SO_XE" && !vehicle) throw fieldError("vehicleType", "Phí gửi xe phải chọn loại xe.");
+    if (method !== "THEO_SO_XE" && vehicle) {
+      throw fieldError("vehicleType", "Chỉ khoản tính theo số xe mới có loại xe.");
+    }
+    if (method !== "THEO_DIEN_TICH" && fee.phanLoai === "SERVICE_FEE") {
+      throw fieldError("calculationMethod", "Phí dịch vụ (SERVICE_FEE) chỉ tính theo diện tích.");
+    }
+    if (await prisma.phiPhaiNop.findFirst({ where: { khoanThuId: id }, select: { id: true } })) {
+      throw fieldError("calculationMethod", "Khoản thu đã lập danh sách phải nộp, không thể đổi cách tính.");
+    }
+    if (fee.trangThai === "HOAT_DONG") await assertVehicleFeeFree(vehicle, id);
+  }
+  if (body.unitPrice !== undefined && method === "NHAP_TAY") {
+    throw fieldError("unitPrice", "Khoản nhập tay không có đơn giá; số tiền nhập theo từng hộ mỗi kỳ.");
   }
 
   const newPrice =
@@ -170,6 +232,12 @@ export async function updateFee(
   await prisma.$transaction(async (tx) => {
     if (body.name !== undefined) {
       await tx.khoanThu.update({ where: { id }, data: { tenKhoanThu: body.name } });
+    }
+    if (methodChanged) {
+      await tx.khoanThu.update({
+        where: { id },
+        data: { cachTinh: method, loaiXe: vehicle, donViTinh: UNIT_OF[method] },
+      });
     }
     if (newPrice) {
       const date = parseDateOnly(newPrice.effectiveFrom);
@@ -211,6 +279,7 @@ export async function updateFeeStatus(id: number, status: "HOAT_DONG" | "NGUNG_A
   const fee = await findFee(id);
   if (status === "HOAT_DONG" && fee.trangThai !== "HOAT_DONG") {
     await assertNameFree(fee.tenKhoanThu, id);
+    await assertVehicleFeeFree(fee.loaiXe, id);
   }
   await prisma.khoanThu.update({ where: { id }, data: { trangThai: status } });
   return getFee(id);
