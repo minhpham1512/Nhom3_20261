@@ -2,54 +2,18 @@ import React from 'react'
 import { CircleCheck, Clock, TriangleAlert, Wallet } from 'lucide-react'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
 import { BILLING_MONTHS } from '../bluemoon/seed'
-import {
-  formatMoney,
-  formatPercent,
-  formatShortNumber,
-  formatShortTrieu,
-  niceCeiling,
-} from '../bluemoon/format'
+import { formatMoney, formatPercent, formatShortNumber, formatShortTrieu } from '../bluemoon/format'
 import { KpiStrip, PageHeader } from '../../components/BlueMoonUI'
+import { LineChartCard, type LineChartCardProps } from './LineChartCard'
+import { LiveReportsPage } from './LiveReportsPage'
 
-function buildLineChart(params: {
-  title: string
-  values: number[]
-  lo?: number
-  hi?: number
-  formatTick: (n: number) => string
-  xLabels: string[]
-  latestShort: string
-  vsText: string
-}) {
-  const lo = params.lo ?? 0
-  const hi = params.hi ?? niceCeiling(Math.max(...params.values))
-  const n = params.values.length
-  const pt = (v: number, i: number) => [
-    (i / (n - 1)) * 600,
-    200 - ((v - lo) / (hi - lo || 1)) * 200,
-  ]
-  const path = params.values
-    .map((v, i) => {
-      const [x, y] = pt(v, i)
-      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`
-    })
-    .join(' ')
-  const [lx, ly] = pt(params.values[n - 1], n - 1)
-  const area = `${path} L${lx.toFixed(1)} 200 L0 200 Z`
-  return {
-    title: params.title,
-    path,
-    area,
-    yTicks: [params.formatTick(hi), params.formatTick((hi + lo) / 2), params.formatTick(lo)],
-    xLabels: params.xLabels,
-    dotLeft: `${(lx / 6).toFixed(2)}%`,
-    dotTop: `${(ly / 2).toFixed(2)}%`,
-    latestShort: params.latestShort,
-    vsText: params.vsText,
-  }
+/** Đăng nhập thật dùng API; chế độ demo dùng dữ liệu mẫu. */
+export const ReportsPage: React.FC = () => {
+  const { liveMode } = useBlueMoon()
+  return liveMode ? <LiveReportsPage /> : <DemoReportsPage />
 }
 
-export const ReportsPage: React.FC = () => {
+const DemoReportsPage: React.FC = () => {
   const {
     households,
     dueCurrentPeriod,
@@ -71,8 +35,8 @@ export const ReportsPage: React.FC = () => {
   )
   const xLabels = BILLING_MONTHS.map((m) => `${m}/26`)
 
-  const charts = [
-    buildLineChart({
+  const charts: LineChartCardProps[] = [
+    {
       title: 'Tỷ lệ thu theo kỳ',
       values: rateSeries,
       lo: lowRateFloor,
@@ -81,15 +45,15 @@ export const ReportsPage: React.FC = () => {
       xLabels,
       latestShort: formatPercent(rateSeries[5]),
       vsText: 'kỳ 11 đang thu',
-    }),
-    buildLineChart({
+    },
+    {
       title: 'Tiền đã thu theo kỳ',
       values: collectedSeries,
       formatTick: formatShortNumber,
       xLabels,
       latestShort: formatShortTrieu(paidCurrentPeriod),
       vsText: `kỳ 10: ${formatShortTrieu(collectedSeries[4])}`,
-    }),
+    },
   ]
 
   return (
@@ -152,65 +116,7 @@ export const ReportsPage: React.FC = () => {
 
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))]">
           {charts.map((c) => (
-            <div
-              key={c.title}
-              className="flex flex-col gap-[8px] border-r border-b border-[var(--line-divider)] px-[18px] pt-[16px] pb-[14px]"
-            >
-              <div className="flex items-baseline justify-between gap-[8px]">
-                <span className="text-[13px] font-semibold text-[var(--text-primary)]">
-                  {c.title}
-                </span>
-                <span className="text-[12px] whitespace-nowrap text-[var(--text-secondary)]">
-                  <b className="text-[13px] text-[var(--text-primary)]">{c.latestShort}</b> ·{' '}
-                  {c.vsText}
-                </span>
-              </div>
-
-              <div className="relative h-[170px]">
-                <div className="absolute inset-0 flex flex-col justify-between">
-                  {c.yTicks.map((t, idx) => (
-                    <div key={`${t}-${idx}`} className="flex h-[14px] items-center gap-[6px]">
-                      <span className="flex-1 border-t border-[var(--line-row)]" />
-                      <span className="w-[40px] text-right text-[11px] text-[var(--text-muted)]">
-                        {t}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="absolute top-[7px] right-[46px] bottom-[7px] left-0">
-                  <svg
-                    viewBox="0 0 600 200"
-                    preserveAspectRatio="none"
-                    className="absolute inset-0 h-full w-full overflow-visible"
-                  >
-                    <path d={c.area} fill="#1A4EBA" fillOpacity="0.07" />
-                    <path
-                      d={c.path}
-                      fill="none"
-                      stroke="var(--chart-primary)"
-                      strokeWidth="1.75"
-                      strokeLinejoin="round"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  </svg>
-                  <span
-                    className="absolute -mt-[4px] -ml-[4px] h-[8px] w-[8px] rounded-full bg-[#1A4EBA]"
-                    style={{
-                      left: c.dotLeft,
-                      top: c.dotTop,
-                      boxShadow: '0 0 0 2px var(--chart-dot-ring)',
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-between pr-[46px] text-[11px] text-[var(--text-muted)]">
-                {c.xLabels.map((lbl) => (
-                  <span key={lbl}>{lbl}</span>
-                ))}
-              </div>
-            </div>
+            <LineChartCard key={c.title} {...c} />
           ))}
         </div>
       </section>

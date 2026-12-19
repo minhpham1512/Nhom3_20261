@@ -6,6 +6,7 @@ import type {
   HouseholdListResponse,
   HouseholdStatus,
   HouseholdUpdateRequest,
+  ImportResult,
   Member,
   MemberCreateRequest,
   MemberStatus,
@@ -58,6 +59,15 @@ export const householdsApi = {
     api.post<Member>(`/households/${householdId}/members`, body).then((r) => r.data),
   updateMember: (memberId: number, body: MemberUpdateRequest) =>
     api.patch<Member>(`/members/${memberId}`, body).then((r) => r.data),
+  /** US13. Client mặc định gửi JSON, nên phải ghi rõ multipart để axios gửi FormData đúng dạng. */
+  importExcel: (file: File, dryRun: boolean) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('dryRun', String(dryRun))
+    return api
+      .post<ImportResult>('/imports/households-members', form, { headers: { 'Content-Type': 'multipart/form-data' } })
+      .then((r) => r.data)
+  },
 }
 
 /** Tổng số hộ đang ở và tổng diện tích (dùng tính "Dự kiến mỗi kỳ" của phí dịch vụ). */

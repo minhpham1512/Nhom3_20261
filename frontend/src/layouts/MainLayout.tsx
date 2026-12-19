@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { KeyRound, LogOut, Menu, Moon, Sun, X } from 'lucide-react'
 import { useAuth } from '../features/auth/useAuth'
 import { useTheme } from '../features/theme/useTheme'
@@ -9,6 +9,7 @@ import { currentPeriodHeader } from '../features/bluemoon/liveData'
 import { appRoutes, canAccess, type NavGroupHeader } from '../app/routes'
 import { AppDrawer } from '../components/AppDrawer'
 import { ToastNotification } from '../components/BlueMoonUI'
+import { GlobalSearchBox } from '../features/search/GlobalSearchBox'
 import { cn } from '../lib/cn'
 
 const GROUP_ORDER: Array<NavGroupHeader | undefined> = [
@@ -23,6 +24,8 @@ export const MainLayout: React.FC = () => {
   const { theme, toggleTheme } = useTheme()
   const { countPartial, countUnpaid, overdueHouseholds, toast, closeDrawer, liveMode } = useBlueMoon()
   const navigate = useNavigate()
+  // Trang /search đã có ô tìm kiếm riêng
+  const onSearchPage = useLocation().pathname === '/search'
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const visibleRoutes = appRoutes.filter((r) => canAccess(r, user?.role))
@@ -186,7 +189,7 @@ export const MainLayout: React.FC = () => {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-[56px] shrink-0 items-center justify-between gap-[16px] px-[28px]">
-          <div className="flex items-center gap-[12px]">
+          <div className="flex min-w-0 items-center gap-[12px]">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -196,12 +199,14 @@ export const MainLayout: React.FC = () => {
               <Menu className="h-5 w-5" />
             </button>
 
-            <span className="flex items-center gap-[8px] text-[13px] text-[var(--text-secondary)]">
+            <span className="hidden items-center gap-[8px] text-[13px] text-[var(--text-secondary)] md:flex">
               <span className="h-[8px] w-[8px] shrink-0 rounded-full bg-[#1A4EBA]" />
               {/* Dữ liệu thật dùng ngày máy; chế độ demo giữ ngày giả của dữ liệu mẫu. */}
               <span>{liveMode ? currentPeriodHeader() : 'Kỳ 11/2026 · hạn nộp 15/11 · hôm nay 16/11'}</span>
             </span>
           </div>
+
+          {!onSearchPage && <GlobalSearchBox />}
 
           {user && (
             <span className="hidden text-[12px] text-[var(--text-muted)] sm:inline">
