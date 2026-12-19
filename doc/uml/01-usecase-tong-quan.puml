@@ -1,0 +1,102 @@
+@startuml usecase-tong-quan
+' Biểu đồ use case tổng quan - BlueMoon (cập nhật theo main @ PR #13, 07/12/2026)
+' Phân quyền lấy từ requireRoles(...) trong backend/src/modules/*/*.routes.ts
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor<<chuaMerge>> #EEEEEE
+  BorderColor<<chuaMerge>> #999999
+  FontColor<<chuaMerge>> #777777
+}
+
+actor "Người dùng\n(đã đăng nhập)" as User
+actor "Admin" as Admin
+actor "Kế toán" as KeToan
+actor "Cán bộ cư dân" as CanBo
+actor "Trưởng BQT" as TruongBQT
+
+Admin -up-|> User
+KeToan -up-|> User
+CanBo -up-|> User
+TruongBQT -up-|> User
+
+rectangle "Hệ thống quản lý chung cư BlueMoon" {
+  package "EP01 - Tài khoản & phân quyền" {
+    usecase "Đăng nhập / đăng xuất (US02)" as UC_Login
+    usecase "Xem, cập nhật thông tin cá nhân (US04)" as UC_Profile
+    usecase "Đổi mật khẩu (US03)" as UC_Pwd
+    usecase "Quản lý tài khoản BQT (US01, US05)" as UC_Users
+    usecase "Tra cứu nhật ký thao tác (US06)" as UC_Audit
+  }
+
+  package "EP02 - Quản lý cư dân" {
+    usecase "Quản lý hộ gia đình (US07, US08)" as UC_HH
+    usecase "Quản lý nhân khẩu (US09)" as UC_Mem
+    usecase "Ghi nhận biến động nhân khẩu (US10)" as UC_Event
+    usecase "Đăng ký tạm trú / tạm vắng (US11)" as UC_Res
+    usecase "Xuất báo cáo hộ, nhân khẩu (US12)" <<chuaMerge>> as UC_RepRes
+    usecase "Nhập hộ, nhân khẩu từ Excel (US13)" <<chuaMerge>> as UC_Import
+    usecase "Tìm kiếm hộ, nhân khẩu (US23)" <<chuaMerge>> as UC_Search
+  }
+
+  package "EP03 - Thu phí & đóng góp" {
+    usecase "Quản lý khoản thu bắt buộc (US14, US16)" as UC_Fee
+    usecase "Quản lý đợt đóng góp (US15)" as UC_Camp
+    usecase "Lập danh sách phải nộp & thông báo (US17)" as UC_Due
+    usecase "Thu phí, lập phiếu thu (US18)" as UC_Receipt
+    usecase "Tra cứu, in phiếu thu (US20, US24)" as UC_RcptView
+    usecase "Hủy phiếu thu sai (US22)" as UC_RcptCancel
+    usecase "Ghi nhận / hủy đóng góp tự nguyện (US19)" as UC_Contrib
+    usecase "Theo dõi công nợ (US21)" <<chuaMerge>> as UC_Debt
+    usecase "Thống kê & xuất báo cáo thu phí (US25, US26)" <<chuaMerge>> as UC_Stats
+  }
+}
+
+User --> UC_Login
+User --> UC_Profile
+User --> UC_Pwd
+
+Admin --> UC_Users
+TruongBQT --> UC_Audit
+
+' Cư dân: Cán bộ cư dân + Admin được ghi; Trưởng BQT chỉ xem; Kế toán chỉ xem danh sách hộ
+CanBo --> UC_HH
+CanBo --> UC_Mem
+CanBo --> UC_Event
+CanBo --> UC_Res
+CanBo --> UC_RepRes
+CanBo --> UC_Import
+CanBo --> UC_Search
+Admin --> UC_HH
+Admin --> UC_Mem
+Admin --> UC_Event
+Admin --> UC_Res
+TruongBQT ..> UC_HH : chỉ xem
+TruongBQT ..> UC_Mem : chỉ xem
+KeToan ..> UC_HH : chỉ xem DS hộ
+
+' Thu phí: Kế toán + Admin được ghi; Trưởng BQT chỉ xem
+KeToan --> UC_Fee
+KeToan --> UC_Camp
+KeToan --> UC_Due
+KeToan --> UC_Receipt
+KeToan --> UC_RcptView
+KeToan --> UC_RcptCancel
+KeToan --> UC_Contrib
+KeToan --> UC_Debt
+KeToan --> UC_Stats
+Admin --> UC_Fee
+Admin --> UC_Receipt
+TruongBQT ..> UC_RcptView : chỉ xem
+TruongBQT --> UC_Stats
+
+legend right
+  Nét liền: được thao tác (ghi)
+  Nét đứt "chỉ xem": chỉ có quyền đọc
+  Ô xám: đã có trên nhánh feature, chưa merge vào main
+  (US21, US24 lịch sử nộp phí: nhánh feature/debts-and-payment-history)
+  Admin có quyền ghi ở cả EP02 và EP03; để hình gọn
+  chỉ vẽ một số liên kết đại diện.
+endlegend
+@enduml
