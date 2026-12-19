@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Banknote,
@@ -25,6 +25,7 @@ import {
 } from '../bluemoon/format'
 import { PageHeader, SegmentedControl, StatusBadge, type KpiTone } from '../../components/BlueMoonUI'
 import { cn } from '../../lib/cn'
+import { reveal, useReveal } from '../../lib/reveal'
 
 type OverviewRole = 'acct' | 'bqt'
 
@@ -59,6 +60,9 @@ const WEEK_DAYS = [
 export const DashboardPage: React.FC = () => {
   const { user } = useAuth()
   const navigate = useNavigate()
+  // Hiệu ứng hiện dần như trang giới thiệu
+  const rootRef = useRef<HTMLDivElement>(null)
+  useReveal(rootRef)
   const {
     households,
     totalAreaM2,
@@ -278,7 +282,8 @@ export const DashboardPage: React.FC = () => {
   ]
 
   return (
-    <>
+    // display: contents để không đổi bố cục của khung trang
+    <div ref={rootRef} className="contents">
       <PageHeader
         title="Tổng quan"
         subtitle="Kỳ 11/2026"
@@ -300,7 +305,7 @@ export const DashboardPage: React.FC = () => {
         {/* Cột chính */}
         <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-[20px]">
           {/* Banner */}
-          <section className="bg-banner-hero relative flex min-h-[172px] flex-wrap items-center gap-[20px] overflow-hidden rounded-[10px] px-[28px] py-[24px] text-white">
+          <section {...reveal('up')} className="bg-banner-hero relative flex min-h-[172px] flex-wrap items-center gap-[20px] overflow-hidden rounded-[10px] px-[28px] py-[24px] text-white">
             <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-[8px]">
               <span className="text-[13px] text-[#C9DAF8]">
                 Chào buổi sáng · Thứ Hai 16/11/2026
@@ -382,11 +387,12 @@ export const DashboardPage: React.FC = () => {
             aria-label="Chỉ số"
             className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,140px),1fr))] gap-[16px]"
           >
-            {kpis.map((k) => {
+            {kpis.map((k, i) => {
               const Icon = k.icon
               return (
                 <div
                   key={k.label}
+                  {...reveal('up', i * 90)}
                   className="flex min-w-0 flex-col gap-[12px] rounded-[10px] bg-[var(--bg-surface)] p-[18px]"
                 >
                   <span
@@ -432,7 +438,7 @@ export const DashboardPage: React.FC = () => {
           {/* Hàng biểu đồ */}
           <div className="flex flex-wrap gap-[20px]">
             {/* Cột đôi 6 kỳ */}
-            <section className="flex min-w-0 flex-[2_1_340px] flex-col gap-[14px] rounded-[10px] bg-[var(--bg-surface)] px-[20px] py-[18px]">
+            <section {...reveal('right')} className="flex min-w-0 flex-[2_1_340px] flex-col gap-[14px] rounded-[10px] bg-[var(--bg-surface)] px-[20px] py-[18px]">
               <div className="flex flex-wrap items-center justify-between gap-[12px]">
                 <h2 className="m-0 text-[16px] font-semibold text-[var(--text-primary)]">
                   Đã thu theo khoản · 6 kỳ
@@ -489,7 +495,7 @@ export const DashboardPage: React.FC = () => {
             </section>
 
             {/* Vòng tròn Tiền đã thu */}
-            <section className="flex min-w-0 flex-[1_1_220px] flex-col gap-[14px] rounded-[10px] bg-[var(--bg-surface)] px-[20px] py-[18px]">
+            <section {...reveal('left', 120)} className="flex min-w-0 flex-[1_1_220px] flex-col gap-[14px] rounded-[10px] bg-[var(--bg-surface)] px-[20px] py-[18px]">
               <div className="flex items-baseline justify-between gap-[8px]">
                 <h2 className="m-0 text-[16px] font-semibold text-[var(--text-primary)]">
                   Tiền đã thu
@@ -557,7 +563,7 @@ export const DashboardPage: React.FC = () => {
           </div>
 
           {/* Danh sách */}
-          <section className="overflow-hidden rounded-[10px] bg-[var(--bg-surface)]">
+          <section {...reveal('up')} className="overflow-hidden rounded-[10px] bg-[var(--bg-surface)]">
             <div className="flex h-[56px] items-center justify-between px-[20px]">
               <h2 className="m-0 text-[16px] font-semibold text-[var(--text-primary)]">
                 {isBqt ? 'Căn nợ lâu nhất' : 'Cần nhắc nộp kỳ 11'}
@@ -673,6 +679,7 @@ export const DashboardPage: React.FC = () => {
 
         {/* Cột phải */}
         <aside
+          {...reveal('left', 150)}
           aria-label="Hồ sơ và lịch"
           className="flex min-w-0 flex-[1_1_280px] flex-col gap-[22px] rounded-[13px] bg-[var(--bg-surface)] px-[20px] py-[24px] lg:sticky lg:top-[20px]"
         >
@@ -757,11 +764,12 @@ export const DashboardPage: React.FC = () => {
             <h2 className="m-0 text-[15px] font-semibold text-[var(--text-secondary-strong)]">
               Sắp tới
             </h2>
-            {upcomingCards.map((u) => {
+            {upcomingCards.map((u, i) => {
               const Icon = u.icon
               return (
                 <button
                   key={u.title}
+                  {...reveal('up', 300 + i * 80)}
                   type="button"
                   onClick={u.onClick}
                   className="flex items-center gap-[12px] rounded-[16px] border-0 bg-[var(--bg-surface-subtle)] px-[14px] py-[12px] text-left transition-[background-color] duration-150 hover:bg-[var(--bg-surface-hover-2)]"
@@ -786,6 +794,6 @@ export const DashboardPage: React.FC = () => {
           </div>
         </aside>
       </div>
-    </>
+    </div>
   )
 }

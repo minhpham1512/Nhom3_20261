@@ -10,6 +10,7 @@ import { MainLayout } from '../layouts/MainLayout'
 import { appRoutes } from './routes'
 import { lazyPage } from './lazyPage'
 
+const landingPage = lazyPage(() => import('../features/landing/LandingPage'), 'LandingPage')
 const householdDetailPage = lazyPage(
   () => import('../features/households/HouseholdDetailPage'),
   'HouseholdDetailPage',
@@ -23,6 +24,9 @@ export function App() {
         <AuthProvider>
           <BlueMoonProvider>
             <Routes>
+              {/* Trang giới thiệu công khai, không cần đăng nhập */}
+              <Route path="/" element={landingPage} />
+
               <Route element={<AuthLayout />}>
                 <Route path="/login" element={<LoginPage />} />
               </Route>
@@ -35,7 +39,6 @@ export function App() {
 
               <Route element={<ProtectedRoute />}>
                 <Route element={<MainLayout />}>
-                  <Route path="/" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/billing" element={<Navigate to="/ledger" replace />} />
                   {appRoutes.map((route) => (
                     <Route

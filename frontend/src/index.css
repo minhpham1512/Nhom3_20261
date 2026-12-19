@@ -268,3 +268,42 @@
 .bg-banner-hero {
   background: var(--banner-bg);
 }
+
+/* ---------- Trang giới thiệu (src/features/landing) ---------- */
+
+/* Hiện dần khi cuộn tới (src/lib/reveal.ts): chỉ ẩn khi JS đã gắn data-motion, nên không có JS nội dung vẫn hiện */
+[data-motion] [data-reveal] {
+  transition:
+    opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+[data-motion] [data-reveal]:not([data-shown]) { opacity: 0; }
+[data-motion] [data-reveal='up']:not([data-shown]) { transform: translate3d(0, 40px, 0); }
+[data-motion] [data-reveal='down']:not([data-shown]) { transform: translate3d(0, -40px, 0); }
+[data-motion] [data-reveal='right']:not([data-shown]) { transform: translate3d(-60px, 0, 0); }
+[data-motion] [data-reveal='left']:not([data-shown]) { transform: translate3d(60px, 0, 0); }
+[data-motion] [data-reveal='zoom']:not([data-shown]) { transform: scale(0.85); }
+[data-motion] [data-reveal='drop']:not([data-shown]) { transform: translate3d(0, -40px, 0) scale(1.12); }
+[data-motion] [data-reveal='flip'] { backface-visibility: hidden; }
+[data-motion] [data-reveal='flip']:not([data-shown]) { transform: perspective(2000px) rotateY(-90deg); }
+
+/* Dải chạy ngang: mờ hai đầu, dừng khi rê chuột */
+.bm-marquee {
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.bm-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: bm-marquee 35s linear infinite;
+}
+.bm-marquee:hover .bm-marquee-track { animation-play-state: paused; }
+@keyframes bm-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bm-marquee-track { animation: none; }
+  .bm-landing { scroll-behavior: auto; }
+}
