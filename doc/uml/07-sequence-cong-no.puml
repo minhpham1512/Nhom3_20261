@@ -1,0 +1,39 @@
+@startuml sequence-cong-no
+' US21 - Theo dõi hộ chưa nộp / nộp thiếu (debts.service.ts > listDebts)
+autonumber
+actor "Kế toán / Trưởng BQT" as U
+participant "DebtsPage\n(React)" as FE
+participant "debtsRouter\n+ authenticate\n+ requireRoles(ADMIN, KE_TOAN, TRUONG_BQT)" as API
+participant "debts.service" as SVC
+database "PostgreSQL" as DB
+
+U -> FE : Chọn kỳ hoặc khoảng kỳ, (tùy chọn) hộ
+FE -> API : GET /api/debts?month= | fromMonth=&toMonth= &householdId=&page=
+API -> API : Kiểm tra phiên + vai trò, validate (zod)
+alt month dùng cùng fromMonth/toMonth, hoặc fromMonth > toMonth
+  API --> FE : 400 VALIDATION_ERROR
+end
+API -> SVC : listDebts(query)
+SVC -> SVC : debtWhere(): trạng thái CHUA_NOP / NOP_THIEU + lọc kỳ, hộ
+par
+  SVC -> DB : groupBy phi_phai_nop theo ho_gia_dinh_id\n(danh sách hộ còn nợ -> total, phân trang)
+else
+  SVC -> DB : aggregate SUM(so_tien_phai_nop), SUM(so_tien_da_nop)\n-> grandTotalRemaining
+end
+par
+  SVC -> DB : Lấy mã căn hộ + chủ hộ của các hộ trong trang
+else
+  SVC -> DB : Lấy các khoản còn nợ của các hộ trong trang
+end
+SVC -> SVC : Gom theo hộ, tính còn nợ từng khoản\nvà totalRemaining từng hộ
+SVC --> API : DebtListResponse
+API --> FE : 200 OK
+FE --> U : Bảng hộ nợ, chi tiết từng khoản, tổng nợ
+
+note right of DB
+  Chỉ khoản BẮT BUỘC mới có trong phi_phai_nop
+  -> đóng góp tự nguyện không bị tính là nợ.
+  Hủy phiếu thu đã trừ lại so_tien_da_nop
+  -> phiếu hủy không được tính.
+end note
+@enduml

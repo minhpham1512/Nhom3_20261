@@ -6,7 +6,11 @@ import { AppError, notFound } from "../../lib/errors.js";
 import { monthRange } from "../../lib/dates.js";
 import { amountInWords } from "../../lib/money-words.js";
 import { dueStatusOf, existingUserId } from "../dues/dues.service.js";
-import type { listReceiptsQuery, receiptCreateBody } from "./receipts.schema.js";
+import type {
+  householdReceiptHistoryQuery,
+  listReceiptsQuery,
+  receiptCreateBody,
+} from "./receipts.schema.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -85,6 +89,40 @@ export async function listReceipts(q: z.infer<typeof listReceiptsQuery>) {
       where,
       include: receiptInclude,
       orderBy: [{ ngayThu: "desc" }, { id: "desc" }],
+      skip: (q.page - 1) * q.pageSize,
+      take: q.pageSize,
+    }),
+  ]);
+  return { page: q.page, pageSize: q.pageSize, total, items: rows.map(toReceipt) };
+}
+
+/* ---------- Lịch sử nộp phí của một hộ (US24) ---------- */
+
+/**
+ * Phiếu thu của hộ theo thứ tự thời gian (cũ trước). Phiếu đã hủy vẫn trả về với status DA_HUY
+ * để giao diện gắn nhãn "Đã hủy"; phía hiển thị không cộng các phiếu này vào số đã thu.
+ */
+export async function listHouseholdReceiptHistory(
+  householdId: number,
+  q: z.infer<typeof householdReceiptHistoryQuery>,
+) {
+  const household = await prisma.hoGiaDinh.findUnique({ where: { id: householdId }, select: { id: true } });
+  if (!household) throw notFound("hộ gia đình");
+
+  const where: Prisma.PhieuThuWhereInput = {
+    hoGiaDinhId: householdId,
+    // Lọc theo khoản thu: phiếu có ít nhất một dòng trả cho khoản đó.
+    chiTietPhieuThu: {
+      some: q.feeId ? { phiPhaiNop: { khoanThuId: q.feeId } } : { phiPhaiNopId: { not: null } },
+    },
+    ...(q.year ? { ngayThu: { gte: monthRange(`${q.year}-01`).start, lt: monthRange(`${q.year + 1}-01`).start } } : {}),
+  };
+  const [total, rows] = await Promise.all([
+    prisma.phieuThu.count({ where }),
+    prisma.phieuThu.findMany({
+      where,
+      include: receiptInclude,
+      orderBy: [{ ngayThu: "asc" }, { id: "asc" }],
       skip: (q.page - 1) * q.pageSize,
       take: q.pageSize,
     }),

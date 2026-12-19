@@ -14,6 +14,7 @@ const householdDetailPage = lazyPage(
   () => import('../features/households/HouseholdDetailPage'),
   'HouseholdDetailPage',
 )
+const searchPage = lazyPage(() => import('../features/search/SearchPage'), 'SearchPage')
 
 export function App() {
   return (
@@ -52,6 +53,7 @@ export function App() {
                     }
                   >
                     <Route path="/households/:apartmentCode" element={householdDetailPage} />
+                    <Route path="/search" element={searchPage} />
                   </Route>
                 </Route>
               </Route>
