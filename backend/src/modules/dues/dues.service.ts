@@ -33,7 +33,7 @@ export function computeAmount(unitPrice: bigint, area: Prisma.Decimal): bigint {
 
 export const dueInclude = {
   hoGiaDinh: { select: { canHo: { select: { maCanHo: true } } } },
-  khoanThu: { select: { tenKhoanThu: true } },
+  khoanThu: { select: { tenKhoanThu: true, cachTinh: true, loaiXe: true } },
 } as const;
 type DueRow = Prisma.PhiPhaiNopGetPayload<{ include: typeof dueInclude }>;
 
@@ -44,9 +44,12 @@ export function toDue(row: DueRow) {
     apartmentCode: row.hoGiaDinh.canHo.maCanHo,
     feeId: row.khoanThuId,
     feeName: row.khoanThu.tenKhoanThu,
+    calculationMethod: row.khoanThu.cachTinh as "THEO_DIEN_TICH" | "THEO_SO_XE" | "NHAP_TAY",
     month: row.kyThu,
     areaM2: Number(row.dienTich),
     unitPrice: Number(row.donGia),
+    // Số xe tính phí (chỉ với khoản THEO_SO_XE)
+    quantity: row.soLuong,
     amountDue: Number(row.soTienPhaiNop),
     amountPaid: Number(row.soTienDaNop),
     amountRemaining: Number(row.soTienPhaiNop - row.soTienDaNop),
@@ -76,6 +79,7 @@ export async function listDues(q: z.infer<typeof listDuesQuery>) {
   const where: Prisma.PhiPhaiNopWhereInput = {
     ...(kyThu ? { kyThu } : {}),
     ...(q.householdId ? { hoGiaDinhId: q.householdId } : {}),
+    ...(q.feeId ? { khoanThuId: q.feeId } : {}),
     ...(trangThai ? { trangThai } : {}),
   };
 
@@ -109,17 +113,20 @@ function priceForMonth(prices: { donGia: bigint; ngayHieuLuc: Date }[], lastDay:
 }
 
 export async function generateDues(body: z.infer<typeof generateDuesBody>, userId: number | null) {
+  const firstDay = `${body.month}-01`;
   const lastDay = lastDayOfMonth(body.month);
 
+  // Khoản NHAP_TAY (điện, nước, internet) không tự sinh: kế toán nhập qua /api/utility-charges (US30).
   const fees = await prisma.khoanThu.findMany({
-    where: { loaiKhoanThu: "BAT_BUOC", trangThai: "HOAT_DONG" },
+    where: { loaiKhoanThu: "BAT_BUOC", trangThai: "HOAT_DONG", cachTinh: { in: ["THEO_DIEN_TICH", "THEO_SO_XE"] } },
     include: { lichSuDonGia: true },
     orderBy: { id: "asc" },
   });
   // Khoản mới tạo có mốc giá đầu tiên sau kỳ này thì chưa thu ở kỳ này.
-  const feePrices = fees
-    .map((f) => ({ feeId: f.id, unitPrice: priceForMonth(f.lichSuDonGia, lastDay) }))
-    .filter((f): f is { feeId: number; unitPrice: bigint } => f.unitPrice !== undefined);
+  const feePrices = fees.flatMap((f) => {
+    const unitPrice = priceForMonth(f.lichSuDonGia, lastDay);
+    return unitPrice === undefined ? [] : [{ feeId: f.id, method: f.cachTinh, vehicleType: f.loaiXe, unitPrice }];
+  });
   if (feePrices.length === 0) {
     throw new AppError(
       409,
@@ -135,21 +142,44 @@ export async function generateDues(body: z.infer<typeof generateDuesBody>, userI
     orderBy: { id: "asc" },
   });
 
+  // US29: xe tính phí ở kỳ = xe đã đăng ký trước hoặc trong kỳ và chưa hủy trước ngày đầu kỳ
+  // (gửi bất kỳ ngày nào trong tháng tính đủ tháng, giống quy tắc hộ chuyển đến giữa tháng).
+  const vehicleTypes = [...new Set(feePrices.flatMap((f) => (f.vehicleType ? [f.vehicleType] : [])))];
+  const vehicleCounts = new Map<string, number>(); // khóa `${hộ}:${loại xe}`
+  if (vehicleTypes.length > 0) {
+    const groups = await prisma.phuongTien.groupBy({
+      by: ["hoGiaDinhId", "loaiXe"],
+      where: {
+        loaiXe: { in: vehicleTypes },
+        hoGiaDinhId: { in: households.map((h) => h.id) },
+        ngayDangKy: { lte: parseDateOnly(lastDay) },
+        OR: [{ ngayHuy: null }, { ngayHuy: { gte: parseDateOnly(firstDay) } }],
+      },
+      _count: { _all: true },
+    });
+    for (const g of groups) vehicleCounts.set(`${g.hoGiaDinhId}:${g.loaiXe}`, g._count._all);
+  }
+
   const dueDate = body.dueDate ? parseDateOnly(body.dueDate) : null;
   const candidates = households.flatMap((h) =>
-    feePrices.map((f) => {
+    feePrices.flatMap((f) => {
+      const base = { hoGiaDinhId: h.id, khoanThuId: f.feeId, kyThu: body.month, donGia: f.unitPrice, hanNop: dueDate };
+      if (f.method === "THEO_SO_XE") {
+        const count = vehicleCounts.get(`${h.id}:${f.vehicleType}`) ?? 0;
+        if (count === 0) return []; // hộ không gửi xe loại này thì không có dòng phải nộp
+        const amount = f.unitPrice * BigInt(count);
+        return [{ ...base, dienTich: 0, soLuong: count, soTienPhaiNop: amount, trangThai: dueStatusOf(amount, 0n) }];
+      }
       const amount = computeAmount(f.unitPrice, h.canHo.dienTich);
-      return {
-        hoGiaDinhId: h.id,
-        khoanThuId: f.feeId,
-        kyThu: body.month,
-        donGia: f.unitPrice,
-        dienTich: h.canHo.dienTich,
-        soTienPhaiNop: amount,
-        // Căn diện tích 0 m² thì không phải nộp gì: coi như đã nộp đủ
-        trangThai: dueStatusOf(amount, 0n),
-        hanNop: dueDate,
-      };
+      return [
+        {
+          ...base,
+          dienTich: h.canHo.dienTich,
+          soTienPhaiNop: amount,
+          // Căn diện tích 0 m² thì không phải nộp gì: coi như đã nộp đủ
+          trangThai: dueStatusOf(amount, 0n),
+        },
+      ];
     }),
   );
 

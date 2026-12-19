@@ -103,6 +103,7 @@ model HoGiaDinh {
   nhanKhau      NhanKhau[]
   phiPhaiNop    PhiPhaiNop[]
   phieuThu      PhieuThu[]
+  phuongTien    PhuongTien[]
 
   @@map("ho_gia_dinh")
 }
@@ -165,6 +166,28 @@ model TamTruTamVang {
   @@map("tam_tru_tam_vang")
 }
 
+// ===== GỬI XE (NV5) =====
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model PhuongTien {
+  id          Int       @id @default(autoincrement())
+  hoGiaDinhId Int       @map("ho_gia_dinh_id")
+  // Đã chuẩn hóa: viết hoa, chỉ chữ và số ("29a 123.45" → "29A12345").
+  // Partial unique uq_phuong_tien_bien_so_dang_gui: một biển số chỉ gửi ở một hộ tại một thời điểm.
+  // Khi findUnique theo bienSo PHẢI kèm ngayHuy: null.
+  bienSo      String    @unique(map: "uq_phuong_tien_bien_so_dang_gui", where: raw("(ngay_huy IS NULL)")) @map("bien_so") @db.VarChar(20)
+  loaiXe      String    @map("loai_xe") @db.VarChar(20)
+  ngayDangKy  DateTime  @default(dbgenerated("CURRENT_DATE")) @map("ngay_dang_ky") @db.Date
+  // NULL = đang gửi. Hủy gửi chỉ ghi ngày, không xóa bản ghi.
+  ngayHuy     DateTime? @map("ngay_huy") @db.Date
+  ghiChu      String?   @map("ghi_chu")
+  ngayTao     DateTime  @default(now()) @map("ngay_tao") @db.Timestamptz(6)
+  hoGiaDinh   HoGiaDinh @relation(fields: [hoGiaDinhId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([hoGiaDinhId], map: "idx_phuong_tien_ho")
+  @@map("phuong_tien")
+}
+
 // ===== KHOẢN THU & THU PHÍ (EP03, EP04, EP05) — mọi cột tiền là BIGINT, đơn vị đồng =====
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -177,6 +200,11 @@ model KhoanThu {
   ngayApDung   DateTime       @default(dbgenerated("CURRENT_DATE")) @map("ngay_ap_dung") @db.Date
   trangThai    String         @default("HOAT_DONG") @map("trang_thai") @db.VarChar(20)
   phanLoai     String         @default("OTHER") @map("phan_loai") @db.VarChar(20)
+  // Cách tính số tiền phải nộp (NV5): THEO_DIEN_TICH (đơn giá × m²), THEO_SO_XE (đơn giá × số xe
+  // cùng loai_xe đang gửi), NHAP_TAY (kế toán nhập số tiền từng hộ: điện, nước, internet).
+  // CHECK chk_khoan_thu_loai_xe: loai_xe có giá trị khi và chỉ khi cach_tinh = THEO_SO_XE.
+  cachTinh     String         @default("THEO_DIEN_TICH") @map("cach_tinh") @db.VarChar(20)
+  loaiXe       String?        @map("loai_xe") @db.VarChar(20)
   dotDongGop   DotDongGop[]
   phiPhaiNop   PhiPhaiNop[]
   lichSuDonGia LichSuDonGia[]
@@ -210,6 +238,8 @@ model PhiPhaiNop {
   // Snapshot lúc lập: đơn giá (đ/m²) và diện tích (m²); đổi giá/diện tích sau này không ảnh hưởng kỳ cũ
   donGia          BigInt            @default(0) @map("don_gia")
   dienTich        Decimal           @default(0) @map("dien_tich") @db.Decimal(8, 2)
+  // Số xe tính phí ở kỳ đó (chỉ với khoản THEO_SO_XE), snapshot như don_gia
+  soLuong         Int?              @map("so_luong")
   hanNop          DateTime?         @map("han_nop") @db.Date
   ngayTao         DateTime          @default(now()) @map("ngay_tao") @db.Timestamptz(6)
   chiTietPhieuThu ChiTietPhieuThu[]

@@ -335,6 +335,11 @@ export async function deleteHousehold(id: number, actorId: number | null) {
       where: { id: { in: residing.map((m) => m.id) } },
       data: { trangThai: "DA_CHUYEN_DI" },
     });
+    // Xe đang gửi của hộ được hủy gửi theo (NV5), để biển số đăng ký lại được ở hộ khác.
+    // Xe đăng ký sau hôm nay (đăng ký trước) thì hủy đúng ngày đăng ký để không vi phạm CHECK.
+    const cancelledVehicleCount = await tx.$executeRaw`
+      UPDATE phuong_tien SET ngay_huy = GREATEST(ngay_dang_ky, ${parseDateOnly(today())}::date)
+      WHERE ho_gia_dinh_id = ${id} AND ngay_huy IS NULL`;
     // Biến động cần người thực hiện; tài khoản dev không tồn tại thì bỏ qua phần lịch sử này.
     if (actor) {
       await tx.bienDongNhanKhau.createMany({
@@ -353,7 +358,7 @@ export async function deleteHousehold(id: number, actorId: number | null) {
         hanhDong: "DELETE",
         tenBang: "ho_gia_dinh",
         banGhiId: id,
-        duLieuCu: { status: "DANG_O", residingMemberCount: residing.length },
+        duLieuCu: { status: "DANG_O", residingMemberCount: residing.length, activeVehicleCount: cancelledVehicleCount },
         duLieuMoi: { status: "DA_CHUYEN_DI" },
       },
       tx,

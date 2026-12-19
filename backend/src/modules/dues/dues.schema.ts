@@ -10,6 +10,7 @@ export const listDuesQuery = z
     fromMonth: monthString.optional(),
     toMonth: monthString.optional(),
     householdId: z.coerce.number().int().min(1).optional(),
+    feeId: z.coerce.number().int().min(1).optional(),
     status: dueStatus.optional(),
     outstandingOnly: boolQuery.default("false"),
     ...pageQuery,
