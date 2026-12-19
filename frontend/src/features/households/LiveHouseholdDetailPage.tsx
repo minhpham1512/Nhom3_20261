@@ -10,6 +10,7 @@ import { formatArea, HOUSEHOLD_STATUS_LABEL, householdsApi, MEMBER_STATUS_META, 
 import { EditHouseholdDrawer, MemberDrawer, StopManagingDrawer } from './HouseholdDrawers'
 import { MemberEventsDrawer, ResidenceRecordDrawer } from '../residency/ResidencyDrawers'
 import { RESIDENCE_TYPE_LABEL, useHouseholdResidenceRecords } from '../residency/residencyApi'
+import { PaymentHistorySection } from '../receipts/PaymentHistorySection'
 
 type DrawerKind =
   | { type: 'edit' }
@@ -243,6 +244,10 @@ const HouseholdView: React.FC<{ id: number }> = ({ id }) => {
             />
           </div>
         </section>
+      )}
+
+      {(user?.role === 'ADMIN' || user?.role === 'KE_TOAN' || user?.role === 'TRUONG_BQT') && (
+        <PaymentHistorySection householdId={h.id} canWrite={user?.role === 'ADMIN' || user?.role === 'KE_TOAN'} />
       )}
 
       {drawer?.type === 'edit' && (
