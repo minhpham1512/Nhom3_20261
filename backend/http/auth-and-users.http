@@ -1,0 +1,73 @@
+@baseUrl = http://localhost:3000
+
+### 1. Đăng nhập tài khoản Admin mặc định (từ seed.sql: admin / Admin@123)
+# @name loginAdmin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "Admin@123"
+}
+
+### 2. Xem hồ sơ cá nhân hiện tại (dùng cookie bluemoon.sid từ request 1)
+GET {{baseUrl}}/api/me
+
+### 3. Cập nhật thông tin cá nhân
+PUT {{baseUrl}}/api/me
+Content-Type: application/json
+
+{
+  "fullName": "Quản trị viên BlueMoon",
+  "phone": "0912345678",
+  "email": "admin@bluemoon.vn"
+}
+
+### 4. Tạo tài khoản Kế toán mới (Admin only)
+POST {{baseUrl}}/api/users
+Content-Type: application/json
+
+{
+  "fullName": "Nguyễn Thị Kế Toán",
+  "username": "ketoan01",
+  "password": "Password123",
+  "role": "KE_TOAN",
+  "phone": "0987654321",
+  "email": "ketoan01@bluemoon.vn"
+}
+
+### 5. Danh sách tài khoản (lọc theo role / status)
+GET {{baseUrl}}/api/users?page=1&pageSize=20&status=ACTIVE
+
+### 6. Đổi vai trò tài khoản (thay userId phù hợp)
+PATCH {{baseUrl}}/api/users/2/role
+Content-Type: application/json
+
+{
+  "role": "TRUONG_BQT"
+}
+
+### 7. Đặt lại mật khẩu tạm thời (trả temporaryPassword 1 lần, ép đổi MK lần sau)
+POST {{baseUrl}}/api/users/2/password-reset
+
+### 8. Vô hiệu hóa tài khoản (xóa ngay mọi phiên đăng nhập)
+PATCH {{baseUrl}}/api/users/2/status
+Content-Type: application/json
+
+{
+  "status": "INACTIVE"
+}
+
+### 9. Kích hoạt lại tài khoản (đồng thời mở khóa tạm nếu đang bị khóa 15p)
+PATCH {{baseUrl}}/api/users/2/status
+Content-Type: application/json
+
+{
+  "status": "ACTIVE"
+}
+
+### 10. Tra cứu nhật ký thao tác (chỉ dành cho vai trò TRUONG_BQT)
+GET {{baseUrl}}/api/audit-logs?page=1&pageSize=20
+
+### 11. Đăng xuất
+POST {{baseUrl}}/api/auth/logout

@@ -7,9 +7,9 @@ export const notFoundHandler: RequestHandler = (_req, _res, next) => {
 
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof AppError) {
-    // Lỗi validate: swagger đặt `fields` ngang hàng với code/message.
-    if (err.code === "VALIDATION_ERROR") {
-      res.status(400).json({ code: err.code, message: err.message, fields: err.details?.fields });
+    // Lỗi validate hoặc lỗi có fields (VALIDATION_ERROR, INVALID_CURRENT_PASSWORD): swagger đặt `fields` ngang hàng.
+    if (err.code === "VALIDATION_ERROR" || Array.isArray(err.details?.fields)) {
+      res.status(err.status).json({ code: err.code, message: err.message, fields: err.details?.fields });
       return;
     }
     res.status(err.status).json({ code: err.code, message: err.message, details: err.details });
