@@ -59,11 +59,35 @@ async function unwrapBlobError(err: unknown): Promise<never> {
   throw err
 }
 
+/** Gọi API trả file rồi lưu về máy với tên đã đặt (cùng mẫu tên server dùng). */
+async function downloadFile(url: string, params: Record<string, string>, fileName: string) {
+  const blob = await api.get<Blob>(url, { params, responseType: 'blob' }).then((r) => r.data, unwrapBlobError)
+  saveBlob(blob, fileName)
+}
+
 /** Tải báo cáo thu phí cùng khoảng thống kê đang xem trên trang. */
 export async function downloadFeeReport(format: ReportFormat, periodType: PeriodType, year: number) {
   const { from, to } = statsRange(periodType, year)
-  const blob = await api
-    .get<Blob>('/reports/fees', { params: { format, periodType, from, to }, responseType: 'blob' })
-    .then((r) => r.data, unwrapBlobError)
-  saveBlob(blob, `bao-cao-thu-phi_${from}_${to}.${format}`)
+  await downloadFile('/reports/fees', { format, periodType, from, to }, `bao-cao-thu-phi_${from}_${to}.${format}`)
+}
+
+/* ---------- Báo cáo hộ và nhân khẩu (US12) ---------- */
+
+export type ResidentReportType = 'HOUSEHOLDS' | 'MEMBERS' | 'RESIDENCE_RECORDS'
+
+export const RESIDENT_REPORT_LABEL: Record<ResidentReportType, string> = {
+  HOUSEHOLDS: 'Hộ gia đình',
+  MEMBERS: 'Nhân khẩu',
+  RESIDENCE_RECORDS: 'Tạm trú, tạm vắng',
+}
+
+/** HOUSEHOLDS, MEMBERS: dữ liệu tại ngày chốt asOf; RESIDENCE_RECORDS: bản ghi trong khoảng from–to. */
+export async function downloadResidentReport(
+  q: { reportType: 'HOUSEHOLDS' | 'MEMBERS'; asOf: string } | { reportType: 'RESIDENCE_RECORDS'; from: string; to: string },
+) {
+  const fileName =
+    q.reportType === 'RESIDENCE_RECORDS'
+      ? `bao-cao-tam-tru-tam-vang_${q.from}_${q.to}.xlsx`
+      : `bao-cao-${q.reportType === 'HOUSEHOLDS' ? 'ho-gia-dinh' : 'nhan-khau'}_${q.asOf}.xlsx`
+  await downloadFile('/reports/residents', q, fileName)
 }

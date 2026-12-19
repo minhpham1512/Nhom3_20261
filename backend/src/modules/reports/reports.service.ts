@@ -8,10 +8,14 @@ export type FeeReportData = Awaited<ReturnType<typeof getStatistics>> & {
   preparedAt: Date;
 };
 
+/** Họ tên người lập/xuất báo cáo; không tìm thấy tài khoản thì "—". */
+export async function preparerName(userId: number | null): Promise<string> {
+  if (!userId) return "—";
+  const user = await prisma.taiKhoan.findUnique({ where: { id: userId }, select: { hoTen: true } });
+  return user?.hoTen ?? "—";
+}
+
 export async function buildFeeReportData(q: FeeReportQuery, userId: number | null): Promise<FeeReportData> {
-  const [stats, user] = await Promise.all([
-    getStatistics(q),
-    userId ? prisma.taiKhoan.findUnique({ where: { id: userId }, select: { hoTen: true } }) : null,
-  ]);
-  return { ...stats, preparedBy: user?.hoTen ?? "—", preparedAt: new Date() };
+  const [stats, preparedBy] = await Promise.all([getStatistics(q), preparerName(userId)]);
+  return { ...stats, preparedBy, preparedAt: new Date() };
 }
