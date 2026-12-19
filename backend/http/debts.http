@@ -1,0 +1,44 @@
+### Cần extension "REST Client" trong VS Code. Chạy request 0 trước để có cookie bluemoon.sid.
+### Muốn có dữ liệu nợ: lập danh sách phải nộp trong billing.http (request 2), thu một phần (request 7).
+@baseUrl = http://localhost:3000
+@month = 2026-12
+
+### 0. Đăng nhập (admin / Admin@123 từ seed.sql)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "Admin@123"
+}
+
+# ===================== CÔNG NỢ (US21) =====================
+
+### 1. Nợ tồn của mọi kỳ, nhóm theo hộ, kèm tổng nợ từng hộ và grandTotalRemaining
+GET {{baseUrl}}/api/debts?page=1&pageSize=20
+
+### 2. Nợ của một kỳ
+GET {{baseUrl}}/api/debts?month={{month}}
+
+### 3. Nợ trong một khoảng kỳ của một hộ
+GET {{baseUrl}}/api/debts?fromMonth=2026-10&toMonth=2026-12&householdId=1
+
+### 4. Sai: dùng month cùng fromMonth -> 400 VALIDATION_ERROR
+GET {{baseUrl}}/api/debts?month={{month}}&fromMonth=2026-10
+
+### 5. Sai: fromMonth sau toMonth -> 400 VALIDATION_ERROR
+GET {{baseUrl}}/api/debts?fromMonth=2026-12&toMonth=2026-10
+
+# ===================== LỊCH SỬ NỘP PHÍ CỦA HỘ (US24) =====================
+
+### 6. Toàn bộ phiếu thu của hộ 1, cũ trước; phiếu đã hủy vẫn có, status = DA_HUY
+GET {{baseUrl}}/api/households/1/receipts
+
+### 7. Lọc theo năm
+GET {{baseUrl}}/api/households/1/receipts?year=2026
+
+### 8. Lọc theo khoản thu
+GET {{baseUrl}}/api/households/1/receipts?feeId=1
+
+### 9. Hộ không tồn tại -> 404 RESOURCE_NOT_FOUND
+GET {{baseUrl}}/api/households/999999/receipts
