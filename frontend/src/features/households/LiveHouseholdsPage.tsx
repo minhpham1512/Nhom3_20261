@@ -8,6 +8,7 @@ import { isoToDisplay } from '../bluemoon/liveData'
 import { KpiStrip, PageHeader, SearchInput, SectionNotice, SegmentedControl, StatusBadge } from '../../components/BlueMoonUI'
 import { formatArea, HOUSEHOLD_STATUS_LABEL, useActiveHouseholdTotals, useHouseholdList } from './householdsApi'
 import { CreateHouseholdDrawer } from './HouseholdDrawers'
+import { ImportHouseholdsDrawer } from './ImportHouseholdsDrawer'
 
 type StatusFilter = HouseholdStatus | 'ALL'
 
@@ -25,6 +26,9 @@ export const LiveHouseholdsPage: React.FC = () => {
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
+  // Tăng sau khi nhập file để tải lại các thẻ tổng số hộ, tổng diện tích
+  const [totalsVersion, setTotalsVersion] = useState(0)
   // Gõ tìm kiếm không gọi API ở từng phím một cách gấp gáp.
   const deferredQuery = useDeferredValue(query)
 
@@ -32,7 +36,7 @@ export const LiveHouseholdsPage: React.FC = () => {
   const items = list.data?.items ?? []
   const total = list.data?.total ?? 0
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const totals = useActiveHouseholdTotals()
+  const totals = useActiveHouseholdTotals(totalsVersion)
   const totalsText = (fn: (t: { count: number; areaM2: number }) => string) => (totals.data ? fn(totals.data) : totals.error ? '—' : '…')
 
   const changeFilter = (fn: () => void) => {
@@ -45,7 +49,14 @@ export const LiveHouseholdsPage: React.FC = () => {
       <PageHeader
         title="Hộ & cư dân"
         subtitle={list.data ? `${total} hộ ${status === 'DANG_O' ? 'đang ở' : status === 'DA_CHUYEN_DI' ? 'đã chuyển đi' : 'trong hồ sơ'}` : undefined}
-        actions={canWrite ? [{ label: 'Thêm hộ', primary: true, onClick: () => setCreating(true) }] : []}
+        actions={
+          canWrite
+            ? [
+                { label: 'Nhập Excel', onClick: () => setImporting(true) },
+                { label: 'Thêm hộ', primary: true, onClick: () => setCreating(true) },
+              ]
+            : []
+        }
       />
 
       <KpiStrip
@@ -159,6 +170,17 @@ export const LiveHouseholdsPage: React.FC = () => {
           </div>
         )}
       </section>
+
+      {importing && (
+        <ImportHouseholdsDrawer
+          onClose={() => setImporting(false)}
+          onImported={(r) => {
+            flash(`Đã nhập ${r.successRows}/${r.totalRows} dòng${r.errorRows ? `, bỏ qua ${r.errorRows} dòng lỗi` : ''}`)
+            void list.reload()
+            setTotalsVersion((v) => v + 1)
+          }}
+        />
+      )}
 
       {creating && (
         <CreateHouseholdDrawer

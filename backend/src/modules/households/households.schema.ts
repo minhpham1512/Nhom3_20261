@@ -25,7 +25,7 @@ export const relationshipToHead = z
   .max(50, "Quan hệ với chủ hộ tối đa 50 ký tự.");
 
 // Mã căn hộ lưu chữ in hoa (12a05 và 12A05 là một căn).
-const apartmentCode = z
+export const apartmentCode = z
   .string()
   .trim()
   .min(1, "Mã căn hộ không được để trống.")
@@ -33,7 +33,7 @@ const apartmentCode = z
   .transform((s) => s.toUpperCase());
 
 // Cột dien_tich là NUMERIC(8, 2).
-const areaM2 = z
+export const areaM2 = z
   .number()
   .positive("Diện tích phải lớn hơn 0.")
   .max(999999.99, "Diện tích quá lớn.")
