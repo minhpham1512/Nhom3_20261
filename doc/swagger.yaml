@@ -1076,6 +1076,7 @@ paths:
       x-roles:
       - TRUONG_BQT
       - ADMIN
+      - CAN_BO_CU_DAN
       x-priority: SHOULD HAVE
       parameters:
       - name: reportType
@@ -1219,7 +1220,6 @@ paths:
       - US14
       x-roles:
       - KE_TOAN
-      - ADMIN
       x-priority: MUST HAVE
       requestBody:
         required: true
@@ -1302,7 +1302,6 @@ paths:
       - US16
       x-roles:
       - KE_TOAN
-      - ADMIN
       x-priority: SHOULD HAVE
       requestBody:
         required: true
@@ -1376,7 +1375,6 @@ paths:
       - US16
       x-roles:
       - KE_TOAN
-      - ADMIN
       requestBody:
         required: true
         content:
@@ -1455,7 +1453,6 @@ paths:
       - US15
       x-roles:
       - KE_TOAN
-      - ADMIN
       x-priority: MUST HAVE
       requestBody:
         required: true
@@ -1583,7 +1580,6 @@ paths:
       - US17
       x-roles:
       - KE_TOAN
-      - ADMIN
       x-priority: MUST HAVE
       requestBody:
         required: true
@@ -1667,7 +1663,6 @@ paths:
       - US17
       x-roles:
       - KE_TOAN
-      - ADMIN
       requestBody:
         required: true
         content:
@@ -1779,7 +1774,6 @@ paths:
       - US18
       x-roles:
       - KE_TOAN
-      - ADMIN
       x-priority: MUST HAVE
       requestBody:
         required: true
@@ -1903,7 +1897,6 @@ paths:
       - US22
       x-roles:
       - KE_TOAN
-      - ADMIN
       x-priority: COULD HAVE
       requestBody:
         required: true
@@ -1994,7 +1987,6 @@ paths:
       - US19
       x-roles:
       - KE_TOAN
-      - ADMIN
       x-priority: MUST HAVE
       requestBody:
         required: true
@@ -2067,7 +2059,6 @@ paths:
       - US19
       x-roles:
       - KE_TOAN
-      - ADMIN
       x-priority: COULD HAVE
       requestBody:
         required: true

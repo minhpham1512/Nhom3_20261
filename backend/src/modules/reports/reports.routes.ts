@@ -27,7 +27,7 @@ reportsRouter.get("/fees", requireRoles("ADMIN", "KE_TOAN", "TRUONG_BQT"), async
 });
 
 // US12: hộ, nhân khẩu tại ngày chốt, hoặc tạm trú/tạm vắng trong khoảng thời gian; chỉ Excel.
-reportsRouter.get("/residents", requireRoles("TRUONG_BQT", "ADMIN"), async (req, res) => {
+reportsRouter.get("/residents", requireRoles("TRUONG_BQT", "ADMIN", "CAN_BO_CU_DAN"), async (req, res) => {
   const report = await buildResidentReport(parse(residentReportQuery, req.query), req.user!.id);
   const buffer = await renderTableReportXlsx(report);
   res.type(OUTPUT.xlsx.type).attachment(report.fileName).send(buffer);
