@@ -74,8 +74,12 @@ Xem các bước cài đặt trong [README.md](./README.md#cài-đặt-csdl-lầ
 
 ### Dữ liệu mẫu
 - Tài khoản Admin: `admin` / `Admin@123`. Chỉ dùng cho môi trường phát triển, **đổi mật khẩu** sau lần đăng nhập đầu tiên.
-- Căn hộ `12A05` (70 m²), hộ `HK-12A05` gồm 4 nhân khẩu; 2 khoản thu bắt buộc (phí dịch vụ 5.000 đ/m², phí quản lý 7.000 đ/m²).
-- Toàn bộ họ tên và số CCCD là hư cấu.
+- Mỗi vai trò còn lại một tài khoản, mật khẩu `Demo@123`: `ketoan`, `canbo`, `truongbqt`, `cudan` (xem hộ `HK-12A05`).
+- 16 căn hộ, 17 hộ (một hộ đã chuyển đi), 39 nhân khẩu, 26 xe; có tạm trú, tạm vắng, biến động nhân khẩu.
+- 7 khoản thu bắt buộc theo cả 3 cách tính: phí dịch vụ, phí quản lý (diện tích); gửi xe máy, ô tô (số xe); điện, nước, internet (nhập tay).
+- 3 kỳ trước tháng chạy seed đã lập và thu tiền, có hộ nộp đủ, nộp thiếu, chưa nộp và một phiếu đã hủy. **Tháng hiện tại chưa lập** để thử chức năng lập danh sách phải nộp.
+- 2 đợt đóng góp: một đợt đã kết thúc, một đợt đang nhận.
+- Toàn bộ họ tên, biển số và số CCCD là hư cấu.
 
 ### Tìm kiếm tiếng Việt không dấu
 Index `idx_nhan_khau_ho_ten_trgm` hỗ trợ tìm tên không phân biệt dấu:

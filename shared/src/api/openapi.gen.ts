@@ -847,6 +847,8 @@ export interface paths {
          * @description US30. Nhập số tiền một khoản `NHAP_TAY` cho nhiều hộ trong một kỳ; hộ đã có số liệu thì được
          *     cập nhật. Tất cả các dòng cùng thành công hoặc cùng bị hủy.
          *     - Hộ chưa có số liệu mà `amount = 0` thì không tạo khoản phải nộp, đếm vào `unchangedCount`.
+         *     - Hộ đã có số liệu, chưa nộp tiền mà `amount = 0` thì khoản phải nộp bị xóa, đếm vào `deletedCount`.
+         *       Riêng khoản từng có phiếu thu đã hủy thì giữ lại dòng 0 đồng để tra cứu phiếu cũ.
          *     - Hộ đã nộp tiền cho khoản này thì không sửa được số tiền (409 DUE_HAS_PAYMENTS), chỉ đổi được
          *       hạn nộp.
          *     - Trả 400 nếu khoản thu không phải `NHAP_TAY` hoặc đã ngừng áp dụng, hộ không hợp lệ ở kỳ này,
@@ -857,6 +859,27 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/utility-charges/due-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Đổi hạn nộp tiền thu hộ của kỳ
+         * @description US30. Đổi hạn nộp của các khoản `NHAP_TAY` đã nhập trong một kỳ mà không sửa số tiền.
+         *     Khoản đã nộp đủ giữ nguyên hạn nộp.
+         */
+        patch: operations["changeUtilityDueDate"];
         trace?: never;
     };
     "/api/receipts": {
@@ -1306,6 +1329,11 @@ export interface components {
             action: components["schemas"]["AuditAction"];
             entityType: string;
             entityId: components["schemas"]["Id"];
+            /**
+             * @description Tên dễ đọc của đối tượng (mã căn, biển số, số phiếu, tên khoản thu...) ở thời điểm tra cứu;
+             *     null nếu nhật ký không gắn với một đối tượng cụ thể.
+             */
+            entityLabel: string | null;
             oldValue?: {
                 [key: string]: unknown;
             } | null;
@@ -1732,8 +1760,13 @@ export interface components {
             /** @description Số tiền đã nhập; null nếu chưa nhập. */
             amount: components["schemas"]["Money"] | null;
             amountPaid: components["schemas"]["Money"];
-            /** @description Trạng thái khoản phải nộp; null nếu chưa nhập. */
+            /** @description Trạng thái khoản phải nộp; null nếu chưa nhập hoặc số tiền là 0. */
             status: components["schemas"]["DueStatus"] | null;
+            /**
+             * Format: date
+             * @description Hạn nộp; null nếu chưa nhập hoặc chưa đặt hạn.
+             */
+            dueDate: string | null;
             /** @description true nếu hộ đã nộp tiền nên không sửa được số tiền. */
             locked: boolean;
         };
@@ -1763,11 +1796,30 @@ export interface components {
                 amount: components["schemas"]["Money"];
             }[];
         };
+        UtilityDueDateRequest: {
+            month: components["schemas"]["Month"];
+            /**
+             * Format: date
+             * @description Hạn nộp mới, không được trước kỳ thu.
+             */
+            dueDate: string;
+            /** @description Bỏ trống thì đổi cho mọi khoản nhập tay của kỳ. */
+            feeId?: components["schemas"]["Id"];
+        };
+        UtilityDueDateResponse: {
+            month: components["schemas"]["Month"];
+            /** Format: date */
+            dueDate: string;
+            /** @description Số khoản phải nộp đã đổi hạn. */
+            updatedCount: number;
+        };
         UtilityChargesResponse: {
             month: components["schemas"]["Month"];
             feeId: components["schemas"]["Id"];
             createdCount: number;
             updatedCount: number;
+            /** @description Số khoản phải nộp bị xóa vì nhập 0 đồng. */
+            deletedCount: number;
             unchangedCount: number;
             /** @description Các khoản phải nộp vừa tạo hoặc cập nhật. */
             items: components["schemas"]["Due"][];
@@ -2458,6 +2510,8 @@ export interface operations {
                 page?: components["parameters"]["Page"];
                 pageSize?: components["parameters"]["PageSize"];
                 userId?: components["schemas"]["Id"];
+                /** @description Tìm theo một phần tên đăng nhập, không phân biệt hoa thường. */
+                username?: string;
                 action?: components["schemas"]["AuditAction"];
                 entityType?: string;
                 /** @description Thời điểm bắt đầu, bao gồm cả thời điểm này. */
@@ -3580,6 +3634,34 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    changeUtilityDueDate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UtilityDueDateRequest"];
+            };
+        };
+        responses: {
+            /** @description Đã đổi hạn nộp. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UtilityDueDateResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listReceipts: {

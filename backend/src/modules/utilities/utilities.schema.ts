@@ -35,3 +35,16 @@ export const utilityChargesBody = z
     message: "Hạn nộp không được trước kỳ thu",
     path: ["dueDate"],
   });
+
+export const utilityDueDateBody = z
+  .object({
+    month: monthString,
+    dueDate: dateString,
+    // Bỏ trống: mọi khoản nhập tay của kỳ
+    feeId: z.number().int().min(1).optional(),
+  })
+  .strict()
+  .refine((b) => b.dueDate.slice(0, 7) >= b.month, {
+    message: "Hạn nộp không được trước kỳ thu",
+    path: ["dueDate"],
+  });

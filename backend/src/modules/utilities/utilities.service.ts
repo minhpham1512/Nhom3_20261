@@ -3,9 +3,9 @@ import type { z } from "zod";
 import { prisma } from "../../lib/db.js";
 import { recordAuditLog } from "../../lib/audit.js";
 import { AppError, notFound } from "../../lib/errors.js";
-import { lastDayOfMonth, parseDateOnly } from "../../lib/dates.js";
+import { lastDayOfMonth, parseDateOnly, toDateOnly } from "../../lib/dates.js";
 import { dueInclude, dueStatusOf, existingUserId, toDue } from "../dues/dues.service.js";
-import type { listUtilityChargesQuery, utilityChargesBody } from "./utilities.schema.js";
+import type { listUtilityChargesQuery, utilityChargesBody, utilityDueDateBody } from "./utilities.schema.js";
 
 const fieldError = (field: string, message: string) =>
   new AppError(400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", { fields: [{ field, message }] });
@@ -86,7 +86,9 @@ export async function listUtilityCharges(q: z.infer<typeof listUtilityChargesQue
           dueId: d?.id ?? null,
           amount: d ? Number(d.soTienPhaiNop) : null,
           amountPaid: d ? Number(d.soTienDaNop) : 0,
-          status: d ? (d.trangThai as "CHUA_NOP" | "NOP_THIEU" | "DA_NOP") : null,
+          // 0 đồng (dòng giữ lại vì có phiếu thu đã hủy) không phải là "đã nộp"
+          status: d && d.soTienPhaiNop > 0n ? (d.trangThai as "CHUA_NOP" | "NOP_THIEU" | "DA_NOP") : null,
+          dueDate: d?.hanNop ? toDateOnly(d.hanNop) : null,
           // Đã có người nộp tiền thì không sửa được số tiền nữa
           locked: d ? d.soTienDaNop > 0n : false,
         };
@@ -132,6 +134,7 @@ export async function saveUtilityCharges(body: z.infer<typeof utilityChargesBody
     });
     const existingOf = new Map(existing.map((d) => [d.hoGiaDinhId, d]));
     const changedIds: number[] = [];
+    const deletedIds: number[] = [];
     let createdCount = 0;
     let updatedCount = 0;
     let unchangedCount = 0;
@@ -161,6 +164,17 @@ export async function saveUtilityCharges(body: z.infer<typeof utilityChargesBody
         createdCount++;
         continue;
       }
+      // Xóa trắng ô đã nhập: bỏ hẳn khoản phải nộp, nếu để lại 0 đồng thì hộ sẽ thành "đã nộp".
+      // Khoản từng có phiếu thu (đã hủy) thì phải giữ dòng để phiếu cũ còn tra cứu được, chỉ sửa về 0.
+      if (amount === 0n && due.soTienDaNop === 0n) {
+        const { count } = await tx.phiPhaiNop.deleteMany({
+          where: { id: due.id, soTienDaNop: 0n, chiTietPhieuThu: { none: {} } },
+        });
+        if (count > 0) {
+          deletedIds.push(due.id);
+          continue;
+        }
+      }
       const sameDueDate = dueDate === undefined || due.hanNop?.getTime() === dueDate.getTime();
       if (due.soTienPhaiNop === amount && sameDueDate) {
         unchangedCount++;
@@ -182,30 +196,34 @@ export async function saveUtilityCharges(body: z.infer<typeof utilityChargesBody
       updatedCount++;
     }
 
-    if (changedIds.length > 0) {
+    const touchedIds = [...changedIds, ...deletedIds];
+    if (touchedIds.length > 0) {
       await recordAuditLog(
         {
           taiKhoanId: actor,
-          hanhDong: updatedCount > 0 ? "UPDATE" : "CREATE",
+          // Cả lần lưu chỉ thêm hoặc chỉ xóa thì ghi đúng hành động đó, còn lại là cập nhật
+          hanhDong:
+            createdCount === touchedIds.length ? "CREATE" : deletedIds.length === touchedIds.length ? "DELETE" : "UPDATE",
           tenBang: "phi_phai_nop",
           duLieuCu: existing
-            .filter((d) => changedIds.includes(d.id))
+            .filter((d) => touchedIds.includes(d.id))
             .map((d) => ({ householdId: d.hoGiaDinhId, amount: Number(d.soTienPhaiNop) })),
           duLieuMoi: {
             month: body.month,
             feeId: fee.id,
             createdCount,
             updatedCount,
+            deletedCount: deletedIds.length,
             items: body.items.filter((i) => {
               const d = existingOf.get(i.householdId);
-              return d ? changedIds.includes(d.id) : i.amount > 0;
+              return d ? touchedIds.includes(d.id) : i.amount > 0;
             }),
           },
         },
         tx,
       );
     }
-    return { changedIds, createdCount, updatedCount, unchangedCount };
+    return { changedIds, createdCount, updatedCount, deletedCount: deletedIds.length, unchangedCount };
   });
 
   const items = await prisma.phiPhaiNop.findMany({
@@ -218,7 +236,52 @@ export async function saveUtilityCharges(body: z.infer<typeof utilityChargesBody
     feeId: fee.id,
     createdCount: result.createdCount,
     updatedCount: result.updatedCount,
+    deletedCount: result.deletedCount,
     unchangedCount: result.unchangedCount,
     items: items.map(toDue),
   };
+}
+
+/* ---------- Chỉ đổi hạn nộp (US30) ---------- */
+
+/** Đổi hạn nộp các khoản NHAP_TAY đã nhập của một kỳ, không đụng tới số tiền; khoản đã nộp đủ thì giữ nguyên. */
+export async function changeUtilityDueDate(body: z.infer<typeof utilityDueDateBody>, userId: number | null) {
+  if (body.feeId !== undefined) {
+    const fee = await prisma.khoanThu.findFirst({
+      where: { id: body.feeId, loaiKhoanThu: "BAT_BUOC" },
+      select: { cachTinh: true },
+    });
+    if (!fee) throw notFound("khoản thu");
+    if (fee.cachTinh !== "NHAP_TAY") {
+      throw fieldError("feeId", "Chỉ đổi hạn nộp cho khoản thu tính theo cách nhập tay (điện, nước, internet...).");
+    }
+  }
+  const dueDate = parseDateOnly(body.dueDate);
+  const actor = await existingUserId(userId);
+
+  const updatedCount = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.phiPhaiNop.updateMany({
+      where: {
+        kyThu: body.month,
+        khoanThu: { loaiKhoanThu: "BAT_BUOC", cachTinh: "NHAP_TAY" },
+        ...(body.feeId !== undefined ? { khoanThuId: body.feeId } : {}),
+        trangThai: { in: ["CHUA_NOP", "NOP_THIEU"] },
+        OR: [{ hanNop: null }, { hanNop: { not: dueDate } }],
+      },
+      data: { hanNop: dueDate },
+    });
+    if (count > 0) {
+      await recordAuditLog(
+        {
+          taiKhoanId: actor,
+          hanhDong: "UPDATE",
+          tenBang: "phi_phai_nop",
+          duLieuMoi: { month: body.month, feeId: body.feeId ?? null, dueDate: body.dueDate, updatedCount: count },
+        },
+        tx,
+      );
+    }
+    return count;
+  });
+  return { month: body.month, dueDate: body.dueDate, updatedCount };
 }

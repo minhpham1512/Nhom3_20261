@@ -1,6 +1,12 @@
 import React, { useDeferredValue, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { UtilityChargeListResponse, UtilityChargesRequest, UtilityChargesResponse } from '@shared'
+import type {
+  UtilityChargeListResponse,
+  UtilityChargesRequest,
+  UtilityChargesResponse,
+  UtilityDueDateRequest,
+  UtilityDueDateResponse,
+} from '@shared'
 import { PageHeader, SearchInput, SectionNotice } from '../../components/BlueMoonUI'
 import { LiveOnlyNotice, Pager } from '../../components/ListUI'
 import { INPUT_CLASS } from '../../components/formStyles'
@@ -24,6 +30,8 @@ const utilitiesApi = {
     api.get<UtilityChargeListResponse>('/utility-charges', { params }).then((r) => r.data),
   save: (body: UtilityChargesRequest) =>
     api.post<UtilityChargesResponse>('/utility-charges', body).then((r) => r.data),
+  changeDueDate: (body: UtilityDueDateRequest) =>
+    api.patch<UtilityDueDateResponse>('/utility-charges/due-date', body).then((r) => r.data),
 }
 
 interface Edit {
@@ -31,6 +39,7 @@ interface Edit {
   feeId: number
   amount: number
 }
+const shortDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 const cellKey = (householdId: number, feeId: number) => `${householdId}:${feeId}`
 
 /** Thu hộ điện, nước, internet (US30): Kế toán nhập; Admin và Trưởng BQT chỉ xem. */
@@ -42,6 +51,8 @@ export const UtilityChargesPage: React.FC = () => {
 
   const [month, setMonth] = useState(currentMonth)
   const [dueDate, setDueDate] = useState('')
+  // Khoản sẽ đổi hạn nộp; '' là mọi khoản.
+  const [dueDateFeeId, setDueDateFeeId] = useState('')
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [page, setPage] = useState(1)
@@ -100,6 +111,26 @@ export const UtilityChargesPage: React.FC = () => {
     setSaving(false)
   }
 
+  const changeDueDate = async () => {
+    setSaving(true)
+    try {
+      const { updatedCount } = await utilitiesApi.changeDueDate({
+        month,
+        dueDate,
+        ...(dueDateFeeId ? { feeId: Number(dueDateFeeId) } : {}),
+      })
+      flash(
+        updatedCount
+          ? `Đã đổi hạn nộp ${updatedCount} khoản kỳ ${monthLabel(month)}`
+          : `Không có khoản chưa nộp đủ nào cần đổi hạn ở kỳ ${monthLabel(month)}`,
+      )
+    } catch (err) {
+      flash(apiErrorMessage(err, 'Không đổi được hạn nộp.'))
+    }
+    await list.reload()
+    setSaving(false)
+  }
+
   if (!liveMode) return <LiveOnlyNotice />
 
   return (
@@ -136,22 +167,55 @@ export const UtilityChargesPage: React.FC = () => {
                   if (!e.target.value) return
                   setMonth(e.target.value)
                   setDueDate('')
+                  setDueDateFeeId('')
                   setPage(1)
                 }}
                 className={cn(INPUT_CLASS, 'h-[34px] disabled:opacity-60')}
               />
             </label>
             {canWrite && (
-              <label className="flex items-center gap-[8px]">
-                Hạn nộp cho các ô sắp lưu
-                <input
-                  type="date"
-                  value={dueDate}
-                  min={`${month}-01`}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className={cn(INPUT_CLASS, 'h-[34px]')}
-                />
-              </label>
+              <>
+                <label className="flex items-center gap-[8px]">
+                  Hạn nộp
+                  <input
+                    type="date"
+                    value={dueDate}
+                    min={`${month}-01`}
+                    disabled={saving}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className={cn(INPUT_CLASS, 'h-[34px]')}
+                  />
+                </label>
+                {editCount > 0 ? (
+                  dueDate && <span>áp dụng cho {editCount} ô sắp lưu</span>
+                ) : (
+                  <span className="flex items-center gap-[8px]">
+                    <select
+                      aria-label="Khoản đổi hạn nộp"
+                      value={dueDateFeeId}
+                      disabled={saving}
+                      onChange={(e) => setDueDateFeeId(e.target.value)}
+                      className={cn(INPUT_CLASS, 'h-[34px]')}
+                    >
+                      <option value="">Mọi khoản</option>
+                      {fees.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!dueDate || saving || fees.length === 0}
+                      title={dueDate ? undefined : 'Chọn hạn nộp trước'}
+                      onClick={() => void changeDueDate()}
+                      className="h-[34px] rounded-[10px] border border-[var(--line-input)] bg-[var(--bg-surface)] px-[12px] text-[13px] font-semibold text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Đổi hạn nộp
+                    </button>
+                  </span>
+                )}
+              </>
             )}
           </div>
           <SearchInput
@@ -224,10 +288,15 @@ export const UtilityChargesPage: React.FC = () => {
                             ) : (
                               <span className="tabular-nums">{c.amount === null ? '—' : formatMoney(c.amount)}</span>
                             )}
-                            {c.status && c.status !== 'CHUA_NOP' && !edit && (
+                            {c.status && !edit && (c.status !== 'CHUA_NOP' || c.dueDate) && (
                               <span className="block text-[12px] text-[var(--text-secondary)]">
-                                {DUE_STATUS_META[c.status].label}
-                                {c.locked ? ' · đã khóa' : ''}
+                                {[
+                                  c.status !== 'CHUA_NOP' && DUE_STATUS_META[c.status].label,
+                                  c.status !== 'DA_NOP' && c.dueDate && `hạn ${shortDate(c.dueDate)}`,
+                                  c.locked && 'đã khóa',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
                               </span>
                             )}
                           </td>
@@ -249,7 +318,8 @@ export const UtilityChargesPage: React.FC = () => {
       </section>
       {canWrite && (
         <p className="m-0 text-[13px] text-[var(--text-secondary)]">
-          Hộ đã nộp tiền thì ô bị khóa; muốn sửa phải hủy phiếu thu trước. Hộ không dùng dịch vụ thì để trống.
+          Hộ đã nộp tiền thì ô bị khóa; muốn sửa phải hủy phiếu thu trước. Hộ không dùng dịch vụ thì để trống;
+          xóa trắng ô đã nhập là bỏ khoản đó khỏi kỳ. Đổi hạn nộp chỉ áp dụng cho khoản chưa nộp đủ.
         </p>
       )}
     </>
