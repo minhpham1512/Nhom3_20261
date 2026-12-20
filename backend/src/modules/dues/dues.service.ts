@@ -148,16 +148,19 @@ export async function generateDues(body: z.infer<typeof generateDuesBody>, userI
   const vehicleCounts = new Map<string, number>(); // khóa `${hộ}:${loại xe}`
   if (vehicleTypes.length > 0) {
     const groups = await prisma.phuongTien.groupBy({
-      by: ["hoGiaDinhId", "loaiXe"],
+      // Kèm biển số: xe hủy rồi đăng ký lại trong kỳ có nhiều bản ghi nhưng chỉ tính một xe
+      by: ["hoGiaDinhId", "loaiXe", "bienSo"],
       where: {
         loaiXe: { in: vehicleTypes },
         hoGiaDinhId: { in: households.map((h) => h.id) },
         ngayDangKy: { lte: parseDateOnly(lastDay) },
         OR: [{ ngayHuy: null }, { ngayHuy: { gte: parseDateOnly(firstDay) } }],
       },
-      _count: { _all: true },
     });
-    for (const g of groups) vehicleCounts.set(`${g.hoGiaDinhId}:${g.loaiXe}`, g._count._all);
+    for (const g of groups) {
+      const key = `${g.hoGiaDinhId}:${g.loaiXe}`;
+      vehicleCounts.set(key, (vehicleCounts.get(key) ?? 0) + 1);
+    }
   }
 
   const dueDate = body.dueDate ? parseDateOnly(body.dueDate) : null;

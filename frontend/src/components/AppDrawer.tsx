@@ -466,6 +466,8 @@ const FeeDrawerContent: React.FC<{
   const editingFee = fees.find((f) => f.key === feeKey)
   const [method, setMethod] = useState<CalculationMethod>(editingFee?.calculationMethod ?? 'THEO_DIEN_TICH')
   const [vehicleType, setVehicleType] = useState<VehicleType>('XE_MAY')
+  // Kỳ bắt đầu thu của khoản mới; đổi giá khoản đã có thì luôn từ kỳ sau.
+  const [startMonth, setStartMonth] = useState(() => todayIso().slice(0, 7))
   const isManual = method === 'NHAP_TAY'
   const unit = UNIT_LABEL[method]
   // Người dùng đã xác nhận vẫn dùng đơn giá ngoài khung.
@@ -482,7 +484,7 @@ const FeeDrawerContent: React.FC<{
   const needsConfirm = liveMode && ((rangeApplies && parsedPrice > 0 && !inRange) || serverAsksConfirm)
   const priceOk = isManual || (liveMode ? parsedPrice > 0 && (!needsConfirm || confirmed) : inRange)
   const nameOk = !isNew || name.trim().length > 1
-  const canSave = priceOk && nameOk && !saving
+  const canSave = priceOk && nameOk && (!isNew || Boolean(startMonth)) && !saving
 
   const changePrice = (value: string) => {
     setPriceStr(value)
@@ -501,6 +503,7 @@ const FeeDrawerContent: React.FC<{
         confirmPriceWarning: needsConfirm && confirmed,
         calculationMethod: method,
         vehicleType: method === 'THEO_SO_XE' ? vehicleType : undefined,
+        startMonth: isNew ? startMonth : undefined,
       })
       if (result === 'confirm') {
         setServerAsksConfirm(true)
@@ -591,6 +594,18 @@ const FeeDrawerContent: React.FC<{
           </label>
         )}
 
+        {isNew && liveMode && (
+          <label className={LABEL_CLASS}>
+            Thu từ kỳ
+            <input
+              type="month"
+              value={startMonth}
+              onChange={(e) => setStartMonth(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </label>
+        )}
+
         {!isManual && (
         <label className="flex flex-col gap-[6px] text-[13px] font-semibold text-[var(--text-primary)]">
           Đơn giá ({unit})
@@ -641,11 +656,15 @@ const FeeDrawerContent: React.FC<{
           {isManual
             ? 'Không có đơn giá. Sau khi lưu, nhập số tiền từng hộ ở trang Điện, nước, internet.'
             : liveMode
-            ? `Áp dụng từ kỳ ${isoToPeriod(firstDayOfNextMonthIso())}.${
+            ? `${isNew && !startMonth ? 'Chọn kỳ bắt đầu thu.' : `Áp dụng từ kỳ ${isoToPeriod(isNew ? startMonth : firstDayOfNextMonthIso())}.`}${
                 method === 'THEO_DIEN_TICH' && priceOk && householdTotals
                   ? ` Dự kiến mỗi kỳ: ${formatMoney(Math.round(parsedPrice * householdTotals.areaM2))} cho ${householdTotals.count} hộ đang ở.`
                   : ''
-              } Kỳ đang thu giữ nguyên đơn giá cũ.`
+              } ${
+                isNew
+                  ? 'Nếu kỳ đó đã lập danh sách phải nộp, hãy lập lại để thêm khoản này.'
+                  : 'Kỳ đang thu giữ nguyên đơn giá cũ.'
+              }`
             : priceOk
               ? `Áp dụng từ kỳ 12/2026. Dự kiến mỗi kỳ: ${formatMoney(parsedPrice * totalAreaM2)} cho 96 căn. Kỳ 11 giữ nguyên.`
               : 'Nhập đơn giá để xem số tiền dự kiến mỗi kỳ.'}

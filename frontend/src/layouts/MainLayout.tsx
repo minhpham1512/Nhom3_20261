@@ -5,7 +5,6 @@ import { useAuth } from '../features/auth/useAuth'
 import { useTheme } from '../features/theme/useTheme'
 import { useBlueMoon } from '../features/bluemoon/useBlueMoon'
 import { ROLE_LABELS } from '../features/bluemoon/seed'
-import { currentPeriodHeader } from '../features/bluemoon/liveData'
 import { appRoutes, canAccess, type NavGroupHeader } from '../app/routes'
 import { AppDrawer } from '../components/AppDrawer'
 import { ToastNotification } from '../components/BlueMoonUI'
@@ -215,12 +214,6 @@ export const MainLayout: React.FC = () => {
             >
               <Menu className="h-5 w-5" />
             </button>
-
-            <span className="hidden items-center gap-[8px] text-[13px] text-[var(--text-secondary)] md:flex">
-              <span className="h-[8px] w-[8px] shrink-0 rounded-full bg-[#1A4EBA]" />
-              {/* Cư dân xem hạn nộp riêng của từng khoản, không hiện hạn chung. Dữ liệu thật dùng ngày máy; chế độ demo giữ ngày giả của dữ liệu mẫu. */}
-              <span>{liveMode ? currentPeriodHeader(user?.role !== 'CU_DAN') : 'Kỳ 11/2026 · hạn nộp 15/11 · hôm nay 16/11'}</span>
-            </span>
           </div>
 
           {/* Cư dân không được tra cứu hộ khác */}

@@ -34,5 +34,5 @@ feesRouter.get("/:feeId/prices", canRead, async (req, res) => {
 
 feesRouter.patch("/:feeId/status", canWrite, async (req, res) => {
   const id = parse(idParam, req.params.feeId, "feeId");
-  res.json(await fees.updateFeeStatus(id, parse(feeStatusBody, req.body).status));
+  res.json(await fees.updateFeeStatus(id, parse(feeStatusBody, req.body).status, req.user!.id));
 });

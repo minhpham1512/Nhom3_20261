@@ -1639,7 +1639,7 @@ export interface components {
             month: components["schemas"]["Month"];
             /** @description Diện tích tại thời điểm lập (snapshot); bằng 0 nếu khoản không tính theo diện tích. */
             areaM2?: number;
-            /** @description Đơn giá tại thời điểm lập (snapshot); với khoản `NHAP_TAY` là số tiền đã nhập. */
+            /** @description Đơn giá tại thời điểm lập (snapshot); bằng 0 với khoản `NHAP_TAY` (số tiền nhập nằm ở `amountDue`). */
             unitPrice?: components["schemas"]["Money"];
             /** @description Số xe tính phí ở kỳ này; null nếu khoản không tính theo số xe. */
             quantity: number | null;

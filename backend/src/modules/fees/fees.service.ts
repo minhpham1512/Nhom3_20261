@@ -1,6 +1,7 @@
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { z } from "zod";
 import { prisma } from "../../lib/db.js";
+import { recordAuditLog } from "../../lib/audit.js";
 import { AppError, notFound } from "../../lib/errors.js";
 import { parseDateOnly, today, toDateOnly } from "../../lib/dates.js";
 import { UNIT_OF, type CalculationMethod, type feeCreateBody, type feeUpdateBody } from "./fees.schema.js";
@@ -101,6 +102,12 @@ function assertPriceInRange(category: string, unitPrice: number, confirmed: bool
   }
 }
 
+/** Các trường của khoản thu được ghi vào nhật ký thao tác (US06). */
+function auditView(row: FeeRow) {
+  const { name, calculationMethod, vehicleType, unitPrice, effectiveFrom, status } = toFee(row);
+  return { name, calculationMethod, vehicleType, unitPrice, effectiveFrom, status };
+}
+
 // Chỉ ghi người tạo khi tài khoản tồn tại, tránh lỗi khoá ngoại khi dùng X-Dev-User-Id tuỳ ý.
 async function existingUserId(id: number | null) {
   if (!id) return null;
@@ -143,25 +150,38 @@ export async function createFee(body: z.infer<typeof feeCreateBody>, userId: num
   assertPriceInRange(body.category, unitPrice, body.confirmPriceWarning);
   const creator = await existingUserId(userId);
 
-  const row = await prisma.khoanThu.create({
-    data: {
-      tenKhoanThu: body.name,
-      loaiKhoanThu: "BAT_BUOC",
-      phanLoai: body.category,
-      cachTinh: body.calculationMethod,
-      loaiXe: body.vehicleType ?? null,
-      donGia: unitPrice,
-      donViTinh: UNIT_OF[body.calculationMethod],
-      ngayApDung: parseDateOnly(body.effectiveFrom),
-      lichSuDonGia: {
-        create: {
-          donGia: unitPrice,
-          ngayHieuLuc: parseDateOnly(body.effectiveFrom),
-          nguoiTaoId: creator,
+  const row = await prisma.$transaction(async (tx) => {
+    const created = await tx.khoanThu.create({
+      data: {
+        tenKhoanThu: body.name,
+        loaiKhoanThu: "BAT_BUOC",
+        phanLoai: body.category,
+        cachTinh: body.calculationMethod,
+        loaiXe: body.vehicleType ?? null,
+        donGia: unitPrice,
+        donViTinh: UNIT_OF[body.calculationMethod],
+        ngayApDung: parseDateOnly(body.effectiveFrom),
+        lichSuDonGia: {
+          create: {
+            donGia: unitPrice,
+            ngayHieuLuc: parseDateOnly(body.effectiveFrom),
+            nguoiTaoId: creator,
+          },
         },
       },
-    },
-    include: withPrices,
+      include: withPrices,
+    });
+    await recordAuditLog(
+      {
+        taiKhoanId: creator,
+        hanhDong: "CREATE",
+        tenBang: "khoan_thu",
+        banGhiId: created.id,
+        duLieuMoi: auditView(created),
+      },
+      tx,
+    );
+    return created;
   });
   return toFee(row);
 }
@@ -227,7 +247,7 @@ export async function updateFee(
       });
     }
   }
-  const creator = newPrice ? await existingUserId(userId) : null;
+  const actor = await existingUserId(userId);
 
   await prisma.$transaction(async (tx) => {
     if (body.name !== undefined) {
@@ -243,8 +263,8 @@ export async function updateFee(
       const date = parseDateOnly(newPrice.effectiveFrom);
       await tx.lichSuDonGia.upsert({
         where: { khoanThuId_ngayHieuLuc: { khoanThuId: id, ngayHieuLuc: date } },
-        create: { khoanThuId: id, donGia: newPrice.unitPrice, ngayHieuLuc: date, nguoiTaoId: creator },
-        update: { donGia: newPrice.unitPrice, nguoiTaoId: creator },
+        create: { khoanThuId: id, donGia: newPrice.unitPrice, ngayHieuLuc: date, nguoiTaoId: actor },
+        update: { donGia: newPrice.unitPrice, nguoiTaoId: actor },
       });
       // Giữ cột don_gia/ngay_ap_dung của khoan_thu đồng bộ với mốc đang áp dụng.
       const applied = pickApplied(await tx.lichSuDonGia.findMany({ where: { khoanThuId: id } }));
@@ -255,6 +275,21 @@ export async function updateFee(
         });
       }
     }
+    // Giá mới thường có hiệu lực từ kỳ sau, nên ghi giá và ngày vừa đặt thay vì giá đang áp dụng.
+    await recordAuditLog(
+      {
+        taiKhoanId: actor,
+        hanhDong: "UPDATE",
+        tenBang: "khoan_thu",
+        banGhiId: id,
+        duLieuCu: auditView(fee),
+        duLieuMoi: {
+          ...auditView(await tx.khoanThu.findUniqueOrThrow({ where: { id }, include: withPrices })),
+          ...(newPrice ?? {}),
+        },
+      },
+      tx,
+    );
   });
   return getFee(id);
 }
@@ -275,12 +310,32 @@ export async function listFeePrices(id: number) {
   }));
 }
 
-export async function updateFeeStatus(id: number, status: "HOAT_DONG" | "NGUNG_AP_DUNG") {
+export async function updateFeeStatus(
+  id: number,
+  status: "HOAT_DONG" | "NGUNG_AP_DUNG",
+  userId: number | null,
+) {
   const fee = await findFee(id);
   if (status === "HOAT_DONG" && fee.trangThai !== "HOAT_DONG") {
     await assertNameFree(fee.tenKhoanThu, id);
     await assertVehicleFeeFree(fee.loaiXe, id);
   }
-  await prisma.khoanThu.update({ where: { id }, data: { trangThai: status } });
+  if (status !== fee.trangThai) {
+    const actor = await existingUserId(userId);
+    await prisma.$transaction(async (tx) => {
+      await tx.khoanThu.update({ where: { id }, data: { trangThai: status } });
+      await recordAuditLog(
+        {
+          taiKhoanId: actor,
+          hanhDong: "STATUS_CHANGE",
+          tenBang: "khoan_thu",
+          banGhiId: id,
+          duLieuCu: { name: fee.tenKhoanThu, status: fee.trangThai },
+          duLieuMoi: { name: fee.tenKhoanThu, status },
+        },
+        tx,
+      );
+    });
+  }
   return getFee(id);
 }
