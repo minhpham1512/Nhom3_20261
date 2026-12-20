@@ -47,9 +47,13 @@ info:
     | 409 | HEAD_REPLACEMENT_REQUIRED | Chủ hộ rời hộ nhưng chưa chọn chủ hộ mới hợp lệ |
     | 409 | HOUSEHOLD_HAS_OUTSTANDING_DEBT | Hộ còn khoản chưa nộp nên không thể ngừng quản lý |
     | 409 | FEE_NAME_EXISTS | Tên khoản thu trùng với khoản đang hoạt động |
+    | 409 | VEHICLE_FEE_EXISTS | Loại xe đã có khoản phí gửi xe đang hoạt động |
     | 409 | PRICE_WARNING_CONFIRMATION_REQUIRED | Đơn giá phí dịch vụ ngoài khung 2.500–16.500 VND/m², cần xác nhận |
     | 409 | NO_ACTIVE_FEE | Không có khoản thu bắt buộc đang hoạt động để lập kỳ |
     | 409 | DUE_ALREADY_PAID | Khoản phải nộp đã được thanh toán hết |
+    | 409 | DUE_HAS_PAYMENTS | Hộ đã nộp tiền cho khoản này nên không thể sửa số tiền thu hộ |
+    | 409 | PLATE_NUMBER_EXISTS | Biển số đang được đăng ký gửi trong chung cư |
+    | 409 | VEHICLE_ALREADY_CANCELLED | Xe đã được hủy gửi trước đó |
     | 409 | RECEIPT_ALREADY_CANCELLED | Phiếu thu đã bị hủy trước đó |
     | 409 | CONTRIBUTION_ALREADY_CANCELLED | Khoản đóng góp đã bị hủy trước đó |
     | 409 | CAMPAIGN_NOT_STARTED | Đợt đóng góp chưa bắt đầu |
@@ -79,6 +83,10 @@ tags:
   description: Các đợt đóng góp tự nguyện.
 - name: Dues
   description: Lập và tra cứu danh sách khoản phải nộp.
+- name: Vehicles
+  description: Đăng ký, tra cứu và hủy gửi xe của hộ.
+- name: Utility Charges
+  description: Nhập số tiền thu hộ điện, nước, internet theo từng hộ mỗi kỳ.
 - name: Receipts
   description: Ghi nhận thu phí, tra cứu và hủy phiếu thu.
 - name: Contributions
@@ -722,6 +730,7 @@ paths:
         US08. Chỉ cho phép xóa/ngừng quản lý khi hộ không còn khoản phí chưa nộp.
         Không xóa nếu còn công nợ. Để bảo toàn lịch sử, triển khai dùng xóa mềm
         (chuyển status sang DA_CHUYEN_DI) thay vì xóa vật lý dữ liệu liên quan.
+        US28. Xe đang gửi của hộ được tự động hủy gửi, để biển số đăng ký lại được ở hộ khác.
       x-user-stories:
       - US08
       x-roles:
@@ -1191,6 +1200,10 @@ paths:
         in: query
         schema:
           $ref: '#/components/schemas/FeeStatus'
+      - name: calculationMethod
+        in: query
+        schema:
+          $ref: '#/components/schemas/CalculationMethod'
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
       responses:
@@ -1210,7 +1223,12 @@ paths:
       operationId: createFee
       summary: Tạo khoản thu bắt buộc
       description: |
-        US14. Khoản thu bắt buộc được tính theo đơn giá/m²/tháng.
+        US14, US27, US30. Số tiền phải nộp được tính theo `calculationMethod`:
+        - `THEO_DIEN_TICH` (mặc định): đơn giá/m²/tháng × diện tích hộ.
+        - `THEO_SO_XE`: đơn giá/xe/tháng × số xe cùng loại hộ đang gửi trong kỳ. Bắt buộc có
+          `vehicleType`; mỗi loại xe chỉ có một khoản đang hoạt động (409 VEHICLE_FEE_EXISTS).
+        - `NHAP_TAY`: không có đơn giá, kế toán nhập số tiền từng hộ qua /api/utility-charges.
+
         Với phí dịch vụ (`category = SERVICE_FEE`), đơn giá ngoài khoảng 2.500–16.500 VND/m² phải
         phát cảnh báo và yêu cầu xác nhận: lần gọi đầu trả 409 PRICE_WARNING_CONFIRMATION_REQUIRED
         (kèm `details.minPrice`, `details.maxPrice`), gọi lại với `confirmPriceWarning = true` để lưu.
@@ -1218,6 +1236,8 @@ paths:
         trả 409 FEE_NAME_EXISTS.
       x-user-stories:
       - US14
+      - US27
+      - US30
       x-roles:
       - KE_TOAN
       x-priority: MUST HAVE
@@ -1237,7 +1257,8 @@ paths:
         '400':
           $ref: '#/components/responses/ValidationError'
         '409':
-          description: Tên khoản thu trùng (FEE_NAME_EXISTS) hoặc cần xác nhận đơn giá ngoài khung
+          description: Tên khoản thu trùng (FEE_NAME_EXISTS), loại xe đã có khoản phí gửi xe
+            (VEHICLE_FEE_EXISTS) hoặc cần xác nhận đơn giá ngoài khung
             (PRICE_WARNING_CONFIRMATION_REQUIRED).
           content:
             application/json:
@@ -1295,9 +1316,11 @@ paths:
         hiệu lực mới (xem lịch sử ở GET /api/fees/{feeId}/prices); các kỳ phải nộp đã lập không bị
         thay đổi. `effectiveFrom` nên là ngày đầu tháng và không được thuộc kỳ đã lập danh sách phải
         nộp (400). Đơn giá áp dụng cho một kỳ là mốc có `effectiveFrom` lớn nhất không vượt quá ngày
-        đầu kỳ. Quy tắc cảnh báo khung giá phí dịch vụ giống khi tạo (409
+        đầu kỳ, nên giá có hiệu lực giữa tháng chỉ áp dụng từ kỳ sau. Quy tắc cảnh báo khung giá phí dịch vụ giống khi tạo (409
         PRICE_WARNING_CONFIRMATION_REQUIRED, gửi lại với `confirmPriceWarning = true`).
         Khoản thu đã có phiếu thu không được xóa vật lý.
+        Chỉ đổi được `calculationMethod`/`vehicleType` khi khoản thu chưa lập kỳ phải nộp nào (400);
+        khoản `NHAP_TAY` không nhận `unitPrice` (400).
       x-user-stories:
       - US16
       x-roles:
@@ -1321,7 +1344,8 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Tên khoản thu trùng (FEE_NAME_EXISTS) hoặc cần xác nhận đơn giá ngoài khung
+          description: Tên khoản thu trùng (FEE_NAME_EXISTS), loại xe đã có khoản phí gửi xe
+            (VEHICLE_FEE_EXISTS) hoặc cần xác nhận đơn giá ngoài khung
             (PRICE_WARNING_CONFIRMATION_REQUIRED).
           content:
             application/json:
@@ -1370,7 +1394,8 @@ paths:
       operationId: updateFeeStatus
       summary: Ngừng hoặc kích hoạt khoản thu
       description: US16. Khoản thu ngừng áp dụng không xuất hiện trong các kỳ lập danh sách mới; các kỳ
-        cũ được giữ nguyên. Kích hoạt lại khoản có tên trùng khoản đang hoạt động trả 409 FEE_NAME_EXISTS.
+        cũ được giữ nguyên. Kích hoạt lại khoản có tên trùng khoản đang hoạt động trả 409 FEE_NAME_EXISTS;
+        loại xe đã có khoản phí gửi xe đang hoạt động trả 409 VEHICLE_FEE_EXISTS.
       x-user-stories:
       - US16
       x-roles:
@@ -1399,7 +1424,8 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Tên khoản thu trùng với khoản đang hoạt động (code FEE_NAME_EXISTS).
+          description: Tên khoản thu trùng với khoản đang hoạt động (FEE_NAME_EXISTS) hoặc loại xe đã có
+            khoản phí gửi xe đang hoạt động (VEHICLE_FEE_EXISTS).
           content:
             application/json:
               schema:
@@ -1538,6 +1564,11 @@ paths:
         in: query
         schema:
           $ref: '#/components/schemas/Id'
+      - name: feeId
+        in: query
+        description: Chỉ xem một khoản thu.
+        schema:
+          $ref: '#/components/schemas/Id'
       - name: status
         in: query
         schema:
@@ -1570,14 +1601,19 @@ paths:
       description: |
         US17. Tạo khoản phải nộp cho mỗi hộ DANG_O (đã chuyển đến trước hoặc trong kỳ) và mỗi khoản
         thu bắt buộc đang hoạt động. Số tiền = làm tròn half-up (đơn giá/m² × diện tích hộ) về đồng
-        nguyên; đơn giá là mốc hiệu lực của kỳ, diện tích là giá trị tại thời điểm lập (cả hai được lưu
+        nguyên; đơn giá là mốc hiệu lực tại ngày đầu kỳ, diện tích là giá trị tại thời điểm lập (cả hai được lưu
         kèm khoản phải nộp). Ràng buộc duy nhất theo hộ + khoản thu + kỳ nên thao tác idempotent:
         gọi lại cho cùng kỳ chỉ tạo các khoản còn thiếu (ví dụ hộ chuyển đến sau lần lập trước) và
         đếm các khoản đã có vào `skippedCount`; không trả lỗi trùng. Quy tắc mặc định trong User Story
         là hộ chuyển đến giữa tháng tính đủ tháng; cần được BQT xác nhận trước khi áp dụng chính thức.
-        Trả 409 NO_ACTIVE_FEE nếu không có khoản thu bắt buộc nào đang hoạt động.
+        US29. Khoản `THEO_SO_XE`: số tiền = đơn giá/xe × số xe cùng loại của hộ, tính xe đăng ký trước
+        hoặc trong kỳ và chưa hủy trước ngày đầu kỳ (gửi ngày nào trong tháng cũng tính đủ tháng); hộ
+        không có xe loại đó thì không có khoản phải nộp. Khoản `NHAP_TAY` không được lập ở đây mà nhập
+        qua /api/utility-charges.
+        Trả 409 NO_ACTIVE_FEE nếu không có khoản thu nào thuộc hai cách tính trên đang áp dụng trong kỳ.
       x-user-stories:
       - US17
+      - US29
       x-roles:
       - KE_TOAN
       x-priority: MUST HAVE
@@ -1704,6 +1740,232 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/vehicles:
+    get:
+      tags:
+      - Vehicles
+      operationId: listVehicles
+      summary: Danh sách xe gửi
+      description: US28. Xe đang gửi xếp trước, sau đó theo mã căn hộ.
+      x-user-stories:
+      - US28
+      x-roles:
+      - ADMIN
+      - KE_TOAN
+      - CAN_BO_CU_DAN
+      - TRUONG_BQT
+      parameters:
+      - name: householdId
+        in: query
+        schema:
+          $ref: '#/components/schemas/Id'
+      - name: active
+        in: query
+        description: true là xe đang gửi, false là xe đã hủy gửi; bỏ trống để xem tất cả.
+        schema:
+          type: boolean
+      - name: vehicleType
+        in: query
+        schema:
+          $ref: '#/components/schemas/VehicleType'
+      - name: plateNumber
+        in: query
+        description: Tìm theo một phần biển số; không phân biệt hoa thường, dấu cách, dấu chấm, gạch ngang.
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Danh sách xe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleListResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+      - Vehicles
+      operationId: registerVehicle
+      summary: Đăng ký gửi xe
+      description: |
+        US28. Biển số được chuẩn hóa trước khi lưu: viết hoa, chỉ giữ chữ và số
+        (`29a 123.45` thành `29A12345`). Một biển số chỉ được gửi ở một hộ tại một thời điểm
+        (409 PLATE_NUMBER_EXISTS); xe đã hủy gửi thì đăng ký lại được.
+        Trả 400 nếu hộ đã chuyển đi hoặc `registeredAt` trước ngày hộ chuyển đến.
+      x-user-stories:
+      - US28
+      x-roles:
+      - CAN_BO_CU_DAN
+      - ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VehicleCreateRequest'
+      responses:
+        '201':
+          description: Xe đã được đăng ký gửi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vehicle'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Biển số đang được đăng ký gửi (code PLATE_NUMBER_EXISTS).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/vehicles/{vehicleId}/cancel:
+    parameters:
+    - $ref: '#/components/parameters/VehicleId'
+    post:
+      tags:
+      - Vehicles
+      operationId: cancelVehicle
+      summary: Hủy gửi xe
+      description: |
+        US28. Chỉ ghi ngày hủy, không xóa bản ghi. Tháng có ngày hủy vẫn tính đủ phí gửi xe.
+        Trả 400 nếu `cancelledAt` trước ngày đăng ký gửi.
+      x-user-stories:
+      - US28
+      x-roles:
+      - CAN_BO_CU_DAN
+      - ADMIN
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VehicleCancelRequest'
+      responses:
+        '200':
+          description: Xe đã được hủy gửi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vehicle'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Xe đã được hủy gửi trước đó (code VEHICLE_ALREADY_CANCELLED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/utility-charges:
+    get:
+      tags:
+      - Utility Charges
+      operationId: listUtilityCharges
+      summary: Bảng tiền thu hộ theo kỳ
+      description: |
+        US30. Mỗi dòng là một hộ đang ở (đã chuyển đến trước hoặc trong kỳ), mỗi cột là một khoản
+        `NHAP_TAY` đang hoạt động hoặc đã ngừng nhưng có số liệu ở kỳ này. Phân trang theo hộ.
+      x-user-stories:
+      - US30
+      x-roles:
+      - ADMIN
+      - KE_TOAN
+      - TRUONG_BQT
+      parameters:
+      - name: month
+        in: query
+        required: true
+        description: Kỳ thu (YYYY-MM).
+        schema:
+          $ref: '#/components/schemas/Month'
+      - name: apartmentCode
+        in: query
+        description: Tìm theo một phần mã căn hộ, không phân biệt hoa thường.
+        schema:
+          type: string
+          minLength: 1
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Bảng tiền thu hộ của kỳ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityChargeListResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+      - Utility Charges
+      operationId: saveUtilityCharges
+      summary: Nhập hoặc sửa tiền thu hộ
+      description: |
+        US30. Nhập số tiền một khoản `NHAP_TAY` cho nhiều hộ trong một kỳ; hộ đã có số liệu thì được
+        cập nhật. Tất cả các dòng cùng thành công hoặc cùng bị hủy.
+        - Hộ chưa có số liệu mà `amount = 0` thì không tạo khoản phải nộp, đếm vào `unchangedCount`.
+        - Hộ đã nộp tiền cho khoản này thì không sửa được số tiền (409 DUE_HAS_PAYMENTS), chỉ đổi được
+          hạn nộp.
+        - Trả 400 nếu khoản thu không phải `NHAP_TAY` hoặc đã ngừng áp dụng, hộ không hợp lệ ở kỳ này,
+          một hộ xuất hiện hai lần, hoặc hạn nộp trước kỳ thu.
+      x-user-stories:
+      - US30
+      x-roles:
+      - KE_TOAN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UtilityChargesRequest'
+      responses:
+        '200':
+          description: 'Đã lưu, không có khoản phải nộp mới (`createdCount = 0`).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityChargesResponse'
+        '201':
+          description: Đã lưu, có ít nhất một khoản phải nộp mới.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityChargesResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Hộ đã nộp tiền cho khoản này (code DUE_HAS_PAYMENTS); `details.apartmentCode` là mã căn.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2423,6 +2685,12 @@ components:
         $ref: '#/components/schemas/Id'
     ContributionId:
       name: contributionId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    VehicleId:
+      name: vehicleId
       in: path
       required: true
       schema:
@@ -3219,6 +3487,20 @@ components:
       - SERVICE_FEE
       - OTHER
       description: SERVICE_FEE là phí dịch vụ (áp dụng cảnh báo khung giá 2.500–16.500 VND/m²).
+    CalculationMethod:
+      type: string
+      description: Cách tính số tiền phải nộp.
+      enum:
+      - THEO_DIEN_TICH
+      - THEO_SO_XE
+      - NHAP_TAY
+    VehicleType:
+      type: string
+      description: XE_MAY là xe máy, O_TO là ô tô, XE_DAP là xe đạp.
+      enum:
+      - XE_MAY
+      - O_TO
+      - XE_DAP
     Fee:
       type: object
       required:
@@ -3242,12 +3524,22 @@ components:
           - BAT_BUOC
         category:
           $ref: '#/components/schemas/FeeCategory'
+        calculationMethod:
+          $ref: '#/components/schemas/CalculationMethod'
+        vehicleType:
+          description: Chỉ có giá trị khi `calculationMethod = THEO_SO_XE`.
+          oneOf:
+          - $ref: '#/components/schemas/VehicleType'
+          - type: 'null'
         unitPrice:
           $ref: '#/components/schemas/Money'
+          description: Bằng 0 với khoản `NHAP_TAY`.
         unit:
           type: string
           enum:
           - VND/m2/thang
+          - VND/xe/thang
+          - VND/ho/thang
         billingCycle:
           type: string
           enum:
@@ -3289,8 +3581,6 @@ components:
       - name
       - type
       - category
-      - unitPrice
-      - unit
       - billingCycle
       - effectiveFrom
       properties:
@@ -3303,12 +3593,23 @@ components:
           - BAT_BUOC
         category:
           $ref: '#/components/schemas/FeeCategory'
+          description: Nhóm khoản thu; `SERVICE_FEE` chỉ dùng với cách tính `THEO_DIEN_TICH`.
+        calculationMethod:
+          $ref: '#/components/schemas/CalculationMethod'
+          description: Bỏ trống thì dùng `THEO_DIEN_TICH`.
+        vehicleType:
+          $ref: '#/components/schemas/VehicleType'
+          description: Bắt buộc với `THEO_SO_XE`, không gửi với cách tính khác.
         unitPrice:
           $ref: '#/components/schemas/Money'
+          description: Bắt buộc, trừ khoản `NHAP_TAY` (bỏ trống hoặc 0).
         unit:
           type: string
+          description: Có thể bỏ trống; nếu gửi thì phải khớp với cách tính.
           enum:
           - VND/m2/thang
+          - VND/xe/thang
+          - VND/ho/thang
         billingCycle:
           type: string
           enum:
@@ -3338,6 +3639,14 @@ components:
         confirmPriceWarning:
           type: boolean
           default: false
+        calculationMethod:
+          $ref: '#/components/schemas/CalculationMethod'
+          description: Chỉ đổi được khi khoản thu chưa lập kỳ phải nộp nào.
+        vehicleType:
+          description: Chỉ có giá trị khi `calculationMethod = THEO_SO_XE`.
+          oneOf:
+          - $ref: '#/components/schemas/VehicleType'
+          - type: 'null'
       dependentRequired:
         unitPrice:
         - effectiveFrom
@@ -3425,7 +3734,9 @@ components:
       - id
       - householdId
       - feeId
+      - calculationMethod
       - month
+      - quantity
       - amountDue
       - amountPaid
       - amountRemaining
@@ -3441,13 +3752,21 @@ components:
           $ref: '#/components/schemas/Id'
         feeName:
           type: string
+        calculationMethod:
+          $ref: '#/components/schemas/CalculationMethod'
         month:
           $ref: '#/components/schemas/Month'
         areaM2:
           type: number
-          description: Diện tích tại thời điểm lập (snapshot).
+          description: Diện tích tại thời điểm lập (snapshot); bằng 0 nếu khoản không tính theo diện tích.
         unitPrice:
           $ref: '#/components/schemas/Money'
+          description: Đơn giá tại thời điểm lập (snapshot); với khoản `NHAP_TAY` là số tiền đã nhập.
+        quantity:
+          type:
+          - integer
+          - 'null'
+          description: Số xe tính phí ở kỳ này; null nếu khoản không tính theo số xe.
         amountDue:
           $ref: '#/components/schemas/Money'
         amountPaid:
@@ -3517,6 +3836,232 @@ components:
           - string
           - 'null'
           format: date
+    Vehicle:
+      type: object
+      required:
+      - id
+      - householdId
+      - apartmentCode
+      - plateNumber
+      - vehicleType
+      - registeredAt
+      - cancelledAt
+      - note
+      - active
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        householdId:
+          $ref: '#/components/schemas/Id'
+        apartmentCode:
+          type: string
+        plateNumber:
+          type: string
+          description: Biển số đã chuẩn hóa (viết hoa, chỉ chữ và số).
+          example: 29A12345
+        vehicleType:
+          $ref: '#/components/schemas/VehicleType'
+        registeredAt:
+          type: string
+          format: date
+        cancelledAt:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Ngày hủy gửi; null nếu đang gửi.
+        note:
+          type:
+          - string
+          - 'null'
+        active:
+          type: boolean
+          description: true nếu xe chưa hủy gửi.
+    VehicleCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - householdId
+      - plateNumber
+      - vehicleType
+      properties:
+        householdId:
+          $ref: '#/components/schemas/Id'
+        plateNumber:
+          type: string
+          description: Sau khi chuẩn hóa phải còn từ 4 đến 20 chữ hoặc số. Áp dụng cho cả xe đạp.
+          example: 29A-123.45
+        vehicleType:
+          $ref: '#/components/schemas/VehicleType'
+        registeredAt:
+          type: string
+          format: date
+          description: Bỏ trống thì lấy ngày hôm nay.
+        note:
+          type: string
+          maxLength: 500
+    VehicleCancelRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        cancelledAt:
+          type: string
+          format: date
+          description: Bỏ trống thì lấy ngày hôm nay.
+    VehicleListResponse:
+      allOf:
+      - $ref: '#/components/schemas/PageInfo'
+      - type: object
+        required:
+        - items
+        properties:
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/Vehicle'
+    UtilityFee:
+      type: object
+      required:
+      - id
+      - name
+      - active
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        active:
+          type: boolean
+          description: false nếu khoản thu đã ngừng áp dụng (không nhập thêm được).
+    UtilityCharge:
+      type: object
+      required:
+      - feeId
+      - dueId
+      - amount
+      - amountPaid
+      - status
+      - locked
+      properties:
+        feeId:
+          $ref: '#/components/schemas/Id'
+        dueId:
+          description: Khoản phải nộp tương ứng; null nếu chưa nhập.
+          oneOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        amount:
+          description: Số tiền đã nhập; null nếu chưa nhập.
+          oneOf:
+          - $ref: '#/components/schemas/Money'
+          - type: 'null'
+        amountPaid:
+          $ref: '#/components/schemas/Money'
+        status:
+          description: Trạng thái khoản phải nộp; null nếu chưa nhập.
+          oneOf:
+          - $ref: '#/components/schemas/DueStatus'
+          - type: 'null'
+        locked:
+          type: boolean
+          description: true nếu hộ đã nộp tiền nên không sửa được số tiền.
+    UtilityChargeRow:
+      type: object
+      required:
+      - householdId
+      - apartmentCode
+      - headOfHouseholdName
+      - charges
+      properties:
+        householdId:
+          $ref: '#/components/schemas/Id'
+        apartmentCode:
+          type: string
+        headOfHouseholdName:
+          type:
+          - string
+          - 'null'
+        charges:
+          type: array
+          description: Một phần tử cho mỗi khoản trong `fees`, theo cùng thứ tự.
+          items:
+            $ref: '#/components/schemas/UtilityCharge'
+    UtilityChargeListResponse:
+      allOf:
+      - $ref: '#/components/schemas/PageInfo'
+      - type: object
+        required:
+        - month
+        - fees
+        - items
+        properties:
+          month:
+            $ref: '#/components/schemas/Month'
+          fees:
+            type: array
+            items:
+              $ref: '#/components/schemas/UtilityFee'
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/UtilityChargeRow'
+    UtilityChargesRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - month
+      - feeId
+      - items
+      properties:
+        month:
+          $ref: '#/components/schemas/Month'
+        feeId:
+          $ref: '#/components/schemas/Id'
+        dueDate:
+          type: string
+          format: date
+          description: Hạn nộp, không được trước kỳ thu. Bỏ trống thì giữ hạn nộp cũ của khoản đã có.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          description: Mỗi hộ chỉ xuất hiện một lần.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - householdId
+            - amount
+            properties:
+              householdId:
+                $ref: '#/components/schemas/Id'
+              amount:
+                $ref: '#/components/schemas/Money'
+    UtilityChargesResponse:
+      type: object
+      required:
+      - month
+      - feeId
+      - createdCount
+      - updatedCount
+      - unchangedCount
+      - items
+      properties:
+        month:
+          $ref: '#/components/schemas/Month'
+        feeId:
+          $ref: '#/components/schemas/Id'
+        createdCount:
+          type: integer
+        updatedCount:
+          type: integer
+        unchangedCount:
+          type: integer
+        items:
+          type: array
+          description: Các khoản phải nộp vừa tạo hoặc cập nhật.
+          items:
+            $ref: '#/components/schemas/Due'
     ReceiptStatus:
       type: string
       enum:
