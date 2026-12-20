@@ -1,23 +1,31 @@
 import React from 'react'
+import { useAuth } from '../auth/useAuth'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
 import { formatMoney } from '../bluemoon/format'
 import { PageHeader, SectionNotice, StatusBadge } from '../../components/BlueMoonUI'
 
 export const FeesPage: React.FC = () => {
   const { fees, openFeeDrawer, liveMode, liveStatus } = useBlueMoon()
+  const { user } = useAuth()
+  // Chỉ Kế toán được thêm/sửa khoản thu (khớp requireRoles ở backend); chế độ demo giữ nguyên.
+  const canWrite = !liveMode || user?.role === 'KE_TOAN'
 
   return (
     <>
       <PageHeader
         title="Khoản thu"
         subtitle="Khoản bắt buộc tính theo đơn giá × m²"
-        actions={[
-          {
-            label: 'Thêm khoản thu',
-            primary: true,
-            onClick: () => openFeeDrawer(null, '', null),
-          },
-        ]}
+        actions={
+          canWrite
+            ? [
+                {
+                  label: 'Thêm khoản thu',
+                  primary: true,
+                  onClick: () => openFeeDrawer(null, '', null),
+                },
+              ]
+            : []
+        }
       />
 
       <section className="overflow-hidden rounded-[10px] bg-[var(--bg-surface)]">
@@ -91,6 +99,7 @@ export const FeesPage: React.FC = () => {
                     <StatusBadge tone={f.statusTone}>{f.displayStatus}</StatusBadge>
                   </td>
                   <td className="border-t border-[var(--line-row)] px-[16px] text-right">
+                    {canWrite && (
                     <button
                       type="button"
                       aria-label={`Sửa ${f.name}`}
@@ -105,6 +114,7 @@ export const FeesPage: React.FC = () => {
                     >
                       Sửa
                     </button>
+                    )}
                   </td>
                 </tr>
               ))}

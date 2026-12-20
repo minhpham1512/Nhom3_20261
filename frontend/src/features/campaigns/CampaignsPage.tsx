@@ -14,7 +14,7 @@ export const CampaignsPage: React.FC = () => {
   const { campaigns, openCampaignDrawer, openDonateDrawer, liveMode, liveStatus, flash, householdTotals, reloadCampaigns } =
     useBlueMoon()
   const { user } = useAuth()
-  const canRecord = user?.role === 'ADMIN' || user?.role === 'KE_TOAN'
+  const canRecord = user?.role === 'KE_TOAN'
   const [liveDrawer, setLiveDrawer] = useState<LiveDrawer>(null)
   const openCount = campaigns.filter((c) => c.open).length
   // Mẫu số của thanh "Căn tham gia": số hộ đang ở thật khi đăng nhập thật, 96 căn ở dữ liệu mẫu
@@ -25,13 +25,17 @@ export const CampaignsPage: React.FC = () => {
       <PageHeader
         title="Đợt đóng góp"
         subtitle={`${openCount} đợt đang mở`}
-        actions={[
-          {
-            label: 'Tạo đợt mới',
-            primary: true,
-            onClick: openCampaignDrawer,
-          },
-        ]}
+        actions={
+          !liveMode || canRecord
+            ? [
+                {
+                  label: 'Tạo đợt mới',
+                  primary: true,
+                  onClick: openCampaignDrawer,
+                },
+              ]
+            : []
+        }
       />
 
       <section className="overflow-hidden rounded-[10px] bg-[var(--bg-surface)]">

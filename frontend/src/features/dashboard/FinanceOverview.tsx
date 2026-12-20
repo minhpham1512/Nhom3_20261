@@ -15,19 +15,17 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../auth/useAuth'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
-import { BILLING_MONTHS, ROLE_LABELS } from '../bluemoon/seed'
-import {
-  formatMoney,
-  formatPercent,
-  formatShortTrieu,
-  getInitials,
-  niceCeiling,
-} from '../bluemoon/format'
-import { PageHeader, SegmentedControl, StatusBadge, type KpiTone } from '../../components/BlueMoonUI'
+import { ROLE_LABELS } from '../bluemoon/seed'
+import { formatMoney, formatShortTrieu, getInitials, niceCeiling } from '../bluemoon/format'
+import { PageHeader, SectionNotice, StatusBadge, type KpiTone } from '../../components/BlueMoonUI'
 import { cn } from '../../lib/cn'
 import { reveal, useReveal } from '../../lib/reveal'
+import type { RemindRow } from './finance/financeModel'
+import { useDemoFinance } from './finance/useDemoFinance'
+import { useLiveFinance } from './finance/useLiveFinance'
 
-type OverviewRole = 'acct' | 'bqt'
+/** Kiểu hiển thị số liệu tài chính: `acct` cho người thu tiền, `bqt` cho người chỉ theo dõi. */
+export type FinanceView = 'acct' | 'bqt'
 
 interface OverviewKpi {
   label: string
@@ -47,192 +45,203 @@ const KPI_ICON_CLASSES: Record<KpiTone, string> = {
   danger: 'bg-[var(--danger-bg)] text-[var(--danger-text)]',
 }
 
-const WEEK_DAYS = [
-  { n: 13, dow: 'T6', dot: 'none', title: '' },
-  { n: 14, dow: 'T7', dot: 'none', title: '' },
-  { n: 15, dow: 'CN', dot: 'due', title: '15/11: hạn nộp kỳ 11' },
-  { n: 16, dow: 'T2', dot: 'none', title: 'Hôm nay', today: true },
-  { n: 17, dow: 'T3', dot: 'none', title: '' },
-  { n: 18, dow: 'T4', dot: 'remind', title: '18/11: nhắc nộp đợt 2' },
-  { n: 19, dow: 'T5', dot: 'none', title: '' },
-] as const
+/** Số dòng tối đa của danh sách trên Tổng quan */
+const LIST_LIMIT = 6
 
-export const DashboardPage: React.FC = () => {
+/** Tỷ lệ 0–1, null nếu chưa có phải thu. */
+const ratio = (collected: number, due: number) => (due > 0 ? collected / due : null)
+/** 0,523 → "52%"; null → "—" */
+const pct = (r: number | null) => (r === null ? '—' : `${Math.round(r * 100)}%`)
+
+function greeting(hour: number): string {
+  if (hour < 11) return 'Chào buổi sáng'
+  if (hour < 14) return 'Chào buổi trưa'
+  if (hour < 18) return 'Chào buổi chiều'
+  return 'Chào buổi tối'
+}
+
+/**
+ * Tổng quan tài chính dùng chung cho Kế toán (`acct`) và Ban quản trị (`bqt`).
+ * Chỉ kiểu `acct` có nút thao tác (Nhắc nộp).
+ * Số liệu lấy từ FinanceModel: API thật khi đăng nhập thật, dữ liệu mẫu ở chế độ demo.
+ * `asideExtra`: khối thêm ở cuối cột phải, dành cho nội dung riêng của từng vai trò.
+ */
+export const FinanceOverview: React.FC<{ view: FinanceView; asideExtra?: React.ReactNode }> = ({
+  view,
+  asideExtra,
+}) => {
   const { user } = useAuth()
   const navigate = useNavigate()
   // Hiệu ứng hiện dần như trang giới thiệu
   const rootRef = useRef<HTMLDivElement>(null)
   useReveal(rootRef)
-  const {
-    households,
-    totalAreaM2,
-    dueCurrentPeriod,
-    paidCurrentPeriod,
-    countPaidFull,
-    countPartial,
-    countUnpaid,
-    overdueHouseholds,
-    overdueSum,
-    totalDebtAll,
-    overdue3PlusHouseholds,
-    overdue3PlusSum,
-    receiptsTodayCount,
-    priorCollectionRates,
-    octoberCumulative,
-    octoberDaily,
-    octoberFullCounts,
-    currentDailyCollected,
-    currentCumulativeCollected,
-    historySnapshots,
-    campaigns,
-    remindedApartments,
-    remindApartment,
-  } = useBlueMoon()
+  const { campaigns, liveMode, householdTotals } = useBlueMoon()
 
-  const [roleView, setRoleView] = useState<OverviewRole>(() =>
-    user?.role === 'TRUONG_BQT' ? 'bqt' : 'acct',
-  )
+  const demo = useDemoFinance()
+  const live = useLiveFinance(liveMode)
+  const m = liveMode ? live : demo
 
-  const isBqt = roleView === 'bqt'
-  const unpaidCount = countPartial + countUnpaid
-  const dayIdx = 15
+  // Giờ lúc mở trang, cho lời chào ở banner
+  const [openedHour] = useState(() => new Date().getHours())
+  // Hộ đang được gửi nhắc (chặn bấm 2 lần khi đang chờ API)
+  const [sending, setSending] = useState<string | null>(null)
+  const handleRemind = async (row: RemindRow) => {
+    setSending(row.apartmentCode)
+    try {
+      await m.remind(row)
+    } finally {
+      setSending(null)
+    }
+  }
 
-  // Dual bar chart (6 periods x 2 mandatory fees)
-  const feeSeries = [
-    { name: 'Phí dịch vụ', unitPrice: 5000 },
-    { name: 'Phí quản lý', unitPrice: 7000 },
-  ].map((f) =>
-    BILLING_MONTHS.map(
-      (_m, mi) =>
-        totalAreaM2 * f.unitPrice -
-        households.reduce(
-          (sum, hh) =>
-            sum +
-            hh.outstandingItems
-              .filter((x) => x.monthIndex === mi && x.feeName === f.name)
-              .reduce((s, x) => s + x.remainAmount, 0),
-          0,
-        ),
-    ),
-  )
+  const isBqt = view === 'bqt'
+  const { current, previous, overdue, period } = m
+  const unpaidCount = current.partial + current.unpaid
+  const currentRate = ratio(current.collected, current.due)
+  const debtsPath = liveMode ? '/debts' : '/ledger?filter=unpaid'
+  // Tổng số căn để so sánh: số hộ đang ở khi dùng dữ liệu thật, 96 căn ở dữ liệu mẫu
+  const totalUnits = liveMode ? (householdTotals?.count ?? current.householdsTotal) : current.householdsTotal
 
-  const barMax = niceCeiling(Math.max(...feeSeries[0], ...feeSeries[1]))
+  // Biểu đồ cột: phải thu và đã thu, 6 kỳ
+  const barMax = niceCeiling(Math.max(0, ...m.periods.map((p) => p.due)))
   const barTicks = [formatShortTrieu(barMax), formatShortTrieu(barMax / 2), '0']
-  const barGroups = BILLING_MONTHS.map((m, mi) => ({
-    label: `${m}/26`,
-    isCurrent: mi === 5,
-    heightA: `${(feeSeries[0][mi] / barMax) * 100}%`,
-    heightB: `${(feeSeries[1][mi] / barMax) * 100}%`,
-    title: `Kỳ ${m}/2026 · Dịch vụ ${formatShortTrieu(feeSeries[0][mi])} · Quản lý ${formatShortTrieu(feeSeries[1][mi])}`,
+  const barGroups = m.periods.map((p) => ({
+    key: p.key,
+    label: p.label,
+    isCurrent: p.isCurrent,
+    heightDue: `${(p.due / barMax) * 100}%`,
+    heightCollected: `${(p.collected / barMax) * 100}%`,
+    title: `Kỳ ${p.label} · Phải thu ${formatShortTrieu(p.due)} · Đã thu ${formatShortTrieu(p.collected)}`,
   }))
 
-  // Donut chart
-  const due6 = dueCurrentPeriod * 6
-  const collected6 = due6 - totalDebtAll
-  const donutRatio = isBqt ? collected6 / due6 : paidCurrentPeriod / dueCurrentPeriod
+  // Vòng tròn: kỳ này (Kế toán) hoặc cả 6 kỳ (BQT)
+  const due6 = m.periods.reduce((s, p) => s + p.due, 0)
+  const collected6 = m.periods.reduce((s, p) => s + p.collected, 0)
+  const donutCollected = isBqt ? collected6 : current.collected
+  const donutDue = isBqt ? due6 : current.due
+  const donutRatio = ratio(donutCollected, donutDue) ?? 0
   const donutPct = `${Math.round(donutRatio * 100)}%`
-  const donutDash = `${(donutRatio * 301.59).toFixed(1)} 301.59`
-
-  // KPIs
-  const cumDeltaPct = ((currentCumulativeCollected[dayIdx] / (octoberCumulative[dayIdx] || 1) - 1) * 100)
-  const fullDiff = countPaidFull - octoberFullCounts[dayIdx]
-  const overdueDeltaPct = Math.round((overdueSum / (historySnapshots[3].sum || 1) - 1) * 100)
+  const donutDash = `${(Math.min(1, donutRatio) * 301.59).toFixed(1)} 301.59`
 
   const kpis: OverviewKpi[] = isBqt
     ? [
         {
-          label: 'Nợ quá hạn',
-          value: formatShortTrieu(overdueSum),
-          sub: `${overdueDeltaPct >= 0 ? '+' : ''}${overdueDeltaPct}% so với đầu kỳ 10`,
+          label: 'Nợ các kỳ trước',
+          value: formatShortTrieu(overdue.sum),
+          sub: overdue.rows.length ? `${overdue.rows.length} căn còn nợ` : 'không có',
           icon: TriangleAlert,
           tone: 'primary',
-          valueDanger: true,
-          subTone: 'danger',
+          valueDanger: overdue.sum > 0,
+          subTone: overdue.sum > 0 ? 'danger' : undefined,
         },
         {
           label: 'Căn nợ quá hạn',
-          value: `${overdueHouseholds.length}/96`,
-          sub: `đầu kỳ 10: ${historySnapshots[3].count} căn`,
+          value: `${overdue.rows.length}/${totalUnits}`,
+          sub: 'nợ từ kỳ trước trở về trước',
           icon: House,
           tone: 'success',
-          valueDanger: true,
-          subTone: 'danger',
+          valueDanger: overdue.rows.length > 0,
         },
         {
           label: 'Nợ từ 3 kỳ',
-          value: formatShortTrieu(overdue3PlusSum),
-          sub: `${overdue3PlusHouseholds.length} căn · cần xử lý`,
+          value: formatShortTrieu(overdue.threePlusSum),
+          sub: overdue.threePlusCount ? `${overdue.threePlusCount} căn · cần xử lý` : 'không có',
           icon: Clock,
           tone: 'warning',
-          valueDanger: true,
-          subTone: 'danger',
+          valueDanger: overdue.threePlusCount > 0,
+          subTone: overdue.threePlusCount > 0 ? 'danger' : undefined,
         },
         {
-          label: 'Tỷ lệ thu kỳ 10',
-          value: formatPercent(priorCollectionRates[4]),
-          sub: `kỳ 09: ${formatPercent(priorCollectionRates[3])}`,
+          label: `Tỷ lệ thu kỳ ${previous?.label ?? 'trước'}`,
+          value: pct(previous?.collectionRate ?? null),
+          sub: `kỳ ${period.label} đến nay: ${pct(currentRate)}`,
           icon: Percent,
           tone: 'danger',
-          valueSuccess: true,
+          valueSuccess: previous?.collectionRate != null,
           subTone: 'success',
         },
       ]
     : [
         {
-          label: 'Đã thu kỳ 11',
-          value: formatShortTrieu(paidCurrentPeriod),
-          sub: `${Math.round((paidCurrentPeriod / dueCurrentPeriod) * 100)}% của ${formatShortTrieu(dueCurrentPeriod)} · ${cumDeltaPct >= 0 ? '+' : ''}${cumDeltaPct.toFixed(1).replace('.', ',')}% vs kỳ 10`,
+          label: `Đã thu kỳ ${period.label}`,
+          value: formatShortTrieu(current.collected),
+          sub:
+            `${pct(currentRate)} của ${formatShortTrieu(current.due)}` +
+            (previous?.collectionRate != null ? ` · kỳ ${previous.label}: ${pct(previous.collectionRate)}` : ''),
           icon: Wallet,
           tone: 'primary',
         },
         {
           label: 'Thu hôm nay',
-          value: formatShortTrieu(currentDailyCollected[dayIdx]),
-          sub: `${receiptsTodayCount} phiếu · kỳ 10: ${formatShortTrieu(octoberDaily[dayIdx])}`,
+          value: formatShortTrieu(m.today.collected),
+          sub: `${m.today.receiptCount} phiếu thu`,
           icon: Banknote,
           tone: 'success',
         },
         {
           label: 'Căn chưa nộp đủ',
           value: String(unpaidCount),
-          sub: `${countUnpaid} chưa nộp · ${countPartial} nộp thiếu`,
+          sub: `${current.unpaid} chưa nộp · ${current.partial} nộp thiếu`,
           icon: House,
           tone: 'warning',
         },
         {
           label: 'Căn nộp đủ',
-          value: `${countPaidFull}/96`,
-          sub: `${fullDiff >= 0 ? '+' : ''}${fullDiff} căn so với kỳ 10`,
+          value: `${current.paidFull}/${current.householdsTotal}`,
+          sub:
+            previous?.paidFull != null
+              ? `kỳ ${previous.label}: ${previous.paidFull} căn`
+              : `kỳ ${previous?.label ?? 'trước'}: chưa có dữ liệu`,
           icon: CircleCheck,
           tone: 'danger',
           subTone: 'success',
         },
       ]
 
-  const remindRows = households
-    .filter((h) => h.k11ComputedStatus !== 'D')
-    .sort((a, b) => b.currentPeriodRemain - a.currentPeriodRemain)
-    .slice(0, 6)
+  // Banner
+  const dueNote =
+    period.daysPastDue === null
+      ? ''
+      : period.daysPastDue > 0
+        ? `Hạn nộp đã qua ${period.daysPastDue} ngày, nên gửi nhắc cho các căn còn thiếu.`
+        : period.daysPastDue === 0
+          ? 'Hôm nay là hạn nộp.'
+          : `Còn ${-period.daysPastDue} ngày đến hạn nộp ${period.dueDateLabel}.`
+  const bannerTitle = isBqt
+    ? overdue.rows.length
+      ? `Nợ quá hạn ${formatShortTrieu(overdue.sum)} ở ${overdue.rows.length} căn`
+      : 'Không có căn nào nợ các kỳ trước'
+    : current.householdsTotal === 0
+      ? `Chưa lập phí kỳ ${period.label}`
+      : unpaidCount > 0
+        ? `Còn ${unpaidCount} căn chưa nộp đủ kỳ ${period.label}`
+        : `Mọi căn đã nộp đủ kỳ ${period.label}`
+  const bannerText = isBqt
+    ? overdue.threePlusCount
+      ? `${overdue.threePlusCount} căn nợ từ 3 kỳ trở lên, tổng ${formatShortTrieu(overdue.threePlusSum)}. Nên lên kế hoạch làm việc trực tiếp với các hộ này.`
+      : `Tỷ lệ thu kỳ ${period.label} đến nay đạt ${pct(currentRate)}.`
+    : current.householdsTotal === 0
+      ? 'Vào mục Khoản thu để lập phí cho kỳ này.'
+      : `Đã thu ${pct(currentRate)} số phải thu. ${dueNote}`.trim()
 
-  const bqtRows = overdueHouseholds
-    .slice()
-    .sort((a, b) => b.overduePeriodCount - a.overduePeriodCount || b.overdueRemain - a.overdueRemain)
-    .slice(0, 6)
+  const remindRows = m.remindRows.slice(0, LIST_LIMIT)
+  const bqtRows = overdue.rows.slice(0, LIST_LIMIT)
+  const remindedCount = Object.keys(m.reminded).length
 
   const profileStats = isBqt
     ? [
-        { value: String(overdueHouseholds.length), label: 'Căn nợ quá hạn' },
-        { value: String(overdue3PlusHouseholds.length), label: 'Nợ từ 3 kỳ' },
-        { value: formatPercent(priorCollectionRates[4]), label: 'Tỷ lệ kỳ 10' },
+        { value: String(overdue.rows.length), label: 'Căn nợ quá hạn' },
+        { value: String(overdue.threePlusCount), label: 'Nợ từ 3 kỳ' },
+        { value: pct(previous?.collectionRate ?? null), label: `Tỷ lệ kỳ ${previous?.label.slice(0, 2) ?? 'trước'}` },
       ]
     : [
-        { value: String(receiptsTodayCount), label: 'Phiếu hôm nay' },
+        { value: String(m.today.receiptCount), label: 'Phiếu hôm nay' },
         { value: String(unpaidCount), label: 'Căn cần nhắc' },
-        { value: String(Object.keys(remindedApartments).length), label: 'Đã nhắc' },
+        { value: String(remindedCount), label: 'Đã nhắc' },
       ]
 
   const displayName = user?.fullName || 'Quản trị viên'
-  const roleSubtitle = `${isBqt ? 'Ban quản trị' : user ? ROLE_LABELS[user.role] : 'Kế toán'} · BQT BlueMoon`
+  const roleSubtitle = `${user ? ROLE_LABELS[user.role] : isBqt ? 'Ban quản trị' : 'Kế toán'} · BQT BlueMoon`
 
   // Đợt đang mở đầu tiên; dữ liệu thật có thể chưa có đợt nào.
   const featuredCampaign = campaigns.find((c) => c.open) ?? campaigns[0]
@@ -242,16 +251,16 @@ export const DashboardPage: React.FC = () => {
       ? {
           icon: TriangleAlert,
           title: 'Xử lý nợ từ 3 kỳ',
-          sub: `${overdue3PlusHouseholds.length} căn · ${formatShortTrieu(overdue3PlusSum)}`,
+          sub: `${overdue.threePlusCount} căn · ${formatShortTrieu(overdue.threePlusSum)}`,
           tintClass: 'bg-[var(--danger-bg)] text-[var(--danger-text)]',
           onClick: () => navigate('/debts?filter=old'),
         }
       : {
           icon: Bell,
-          title: 'Nhắc nộp phí đợt 2',
-          sub: `${unpaidCount} căn · 18/11`,
+          title: `Nhắc nộp kỳ ${period.label}`,
+          sub: `${unpaidCount} căn còn thiếu`,
           tintClass: 'bg-[var(--primary-tint)] text-[var(--primary-text)]',
-          onClick: () => navigate('/ledger?filter=unpaid'),
+          onClick: () => navigate(debtsPath),
         },
     {
       icon: HandHeart,
@@ -260,46 +269,41 @@ export const DashboardPage: React.FC = () => {
         ? `Kết thúc ${featuredCampaign.toDate.slice(0, 5)}` +
           (featuredCampaign.participatingCount === null
             ? ''
-            : ` · ${featuredCampaign.participatingCount}/96 căn`)
+            : ` · ${featuredCampaign.participatingCount}/${totalUnits} căn`)
         : 'Chưa có đợt nào đang mở',
       tintClass: 'bg-[var(--kpi-success-bg)] text-[var(--kpi-success-ink)]',
       onClick: () => navigate('/campaigns'),
     },
     {
       icon: CalendarPlus,
-      title: 'Sinh phí kỳ 12/2026',
-      sub: '01/12 · tự động cho 96 căn',
+      title: `Sinh phí kỳ ${m.nextPeriod.label}`,
+      sub: `${m.nextPeriod.generateOnLabel} · cho các căn đang ở`,
       tintClass: 'bg-[var(--kpi-warning-bg)] text-[var(--kpi-warning-ink)]',
       onClick: () => navigate('/fees'),
     },
     {
       icon: CalendarClock,
-      title: 'Hạn nộp kỳ 12',
-      sub: '15/12/2026',
+      title: `Hạn nộp kỳ ${period.label}`,
+      sub: period.dueDateLabel ?? 'Chưa lập phí',
       tintClass: 'bg-[var(--primary-tint)] text-[var(--primary-text)]',
-      onClick: () => navigate('/ledger'),
+      onClick: () => navigate(debtsPath),
     },
   ]
+
+  const listEmptyText = m.loading
+    ? 'Đang tải…'
+    : isBqt
+      ? 'Không có căn nào nợ các kỳ trước.'
+      : current.householdsTotal === 0
+        ? `Chưa lập phí kỳ ${period.label}.`
+        : 'Mọi căn đã nộp đủ kỳ này.'
 
   return (
     // display: contents để không đổi bố cục của khung trang
     <div ref={rootRef} className="contents">
-      <PageHeader
-        title="Tổng quan"
-        subtitle="Kỳ 11/2026"
-        rightExtra={
-          <SegmentedControl
-            ariaLabel="Vai trò"
-            variant="role"
-            value={roleView}
-            onChange={setRoleView}
-            options={[
-              { value: 'acct', label: 'Kế toán' },
-              { value: 'bqt', label: 'Ban quản trị' },
-            ]}
-          />
-        }
-      />
+      <PageHeader title="Tổng quan" subtitle={`Kỳ ${period.label}`} />
+
+      {m.error && <SectionNotice state={{ loading: false, error: m.error, forbidden: false }} />}
 
       <div className="flex flex-wrap items-start gap-[24px]">
         {/* Cột chính */}
@@ -308,25 +312,21 @@ export const DashboardPage: React.FC = () => {
           <section {...reveal('up')} className="bg-banner-hero relative flex min-h-[172px] flex-wrap items-center gap-[20px] overflow-hidden rounded-[10px] px-[28px] py-[24px] text-white">
             <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-[8px]">
               <span className="text-[13px] text-[#C9DAF8]">
-                Chào buổi sáng · Thứ Hai 16/11/2026
+                {liveMode ? greeting(openedHour) : 'Chào buổi sáng'} · {m.todayLabel}
               </span>
               <h2 className="m-0 text-[24px] leading-[32px] font-semibold text-pretty">
-                {isBqt
-                  ? `Nợ quá hạn ${formatShortTrieu(overdueSum)} ở ${overdueHouseholds.length} căn`
-                  : `Còn ${unpaidCount} căn chưa nộp đủ kỳ 11`}
+                {m.loading ? 'Đang tải số liệu…' : bannerTitle}
               </h2>
               <p className="m-0 max-w-[440px] text-[14px] leading-[21px] text-[#DCE7FB]">
-                {isBqt
-                  ? `${overdue3PlusHouseholds.length} căn nợ từ 3 kỳ trở lên, tổng ${formatShortTrieu(overdue3PlusSum)}. Nên lên kế hoạch làm việc trực tiếp với các hộ này.`
-                  : `Đã thu ${Math.round((paidCurrentPeriod / dueCurrentPeriod) * 100)}% số phải thu. Hạn nộp đã qua 1 ngày, nên gửi nhắc cho các căn còn thiếu.`}
+                {m.loading ? '' : bannerText}
               </p>
               <div className="mt-[6px] flex">
                 <button
                   type="button"
-                  onClick={() => navigate(isBqt ? '/debts?filter=old' : '/ledger?filter=unpaid')}
+                  onClick={() => navigate(isBqt ? '/debts?filter=old' : debtsPath)}
                   className="h-[38px] rounded-[10px] border-0 bg-[#71DDB1] px-[18px] text-[14px] font-semibold text-[#0B2E6E] transition-[background-color] duration-150 hover:bg-[#8BE5C1]"
                 >
-                  {isBqt ? 'Mở Công nợ' : 'Mở Sổ thu'}
+                  {isBqt || liveMode ? 'Mở Công nợ' : 'Mở Sổ thu'}
                 </button>
               </div>
             </div>
@@ -415,7 +415,7 @@ export const DashboardPage: React.FC = () => {
                             : 'text-[var(--text-primary)]',
                       )}
                     >
-                      {k.value}
+                      {m.loading ? '…' : k.value}
                     </span>
                     <span
                       className={cn(
@@ -427,7 +427,7 @@ export const DashboardPage: React.FC = () => {
                             : 'text-[var(--text-secondary)]',
                       )}
                     >
-                      {k.sub}
+                      {m.loading ? '' : k.sub}
                     </span>
                   </div>
                 </div>
@@ -437,45 +437,45 @@ export const DashboardPage: React.FC = () => {
 
           {/* Hàng biểu đồ */}
           <div className="flex flex-wrap gap-[20px]">
-            {/* Cột đôi 6 kỳ */}
+            {/* Cột đôi 6 kỳ: phải thu và đã thu */}
             <section {...reveal('right')} className="flex min-w-0 flex-[2_1_340px] flex-col gap-[14px] rounded-[10px] bg-[var(--bg-surface)] px-[20px] py-[18px]">
               <div className="flex flex-wrap items-center justify-between gap-[12px]">
                 <h2 className="m-0 text-[16px] font-semibold text-[var(--text-primary)]">
-                  Đã thu theo khoản · 6 kỳ
+                  Phải thu và đã thu · 6 kỳ
                 </h2>
                 <div className="flex gap-[16px] text-[12px] text-[var(--text-secondary)]">
                   <span className="flex items-center gap-[6px]">
-                    <span className="h-[10px] w-[10px] rounded-[3px] bg-[var(--chart-service)]" />
-                    Phí dịch vụ
+                    <span className="h-[10px] w-[10px] rounded-[3px] bg-[var(--chart-mgmt)]" />
+                    Phải thu
                   </span>
                   <span className="flex items-center gap-[6px]">
-                    <span className="h-[10px] w-[10px] rounded-[3px] bg-[var(--chart-mgmt)]" />
-                    Phí quản lý
+                    <span className="h-[10px] w-[10px] rounded-[3px] bg-[var(--chart-service)]" />
+                    Đã thu
                   </span>
                 </div>
               </div>
 
               <div className="flex h-[210px] gap-[10px]">
                 <div className="flex w-[44px] flex-col justify-between pb-[24px] text-right text-[11px] text-[var(--text-muted)]">
-                  {barTicks.map((t) => (
-                    <span key={t}>{t}</span>
+                  {barTicks.map((t, i) => (
+                    <span key={`${t}-${i}`}>{t}</span>
                   ))}
                 </div>
                 <div className="flex min-w-0 flex-1 gap-[8px]">
                   {barGroups.map((g) => (
                     <div
-                      key={g.label}
+                      key={g.key}
                       title={g.title}
                       className="flex min-w-0 flex-1 flex-col items-center gap-[8px]"
                     >
                       <div className="flex w-full flex-1 items-end justify-center gap-[5px] border-b border-[var(--line-divider)]">
                         <span
-                          className="w-[12px] rounded-t-[6px] rounded-b-[2px] bg-[var(--chart-service)] transition-[height] duration-200"
-                          style={{ height: g.heightA }}
+                          className="w-[12px] rounded-t-[6px] rounded-b-[2px] bg-[var(--chart-mgmt)] transition-[height] duration-200"
+                          style={{ height: g.heightDue }}
                         />
                         <span
-                          className="w-[12px] rounded-t-[6px] rounded-b-[2px] bg-[var(--chart-mgmt)] transition-[height] duration-200"
-                          style={{ height: g.heightB }}
+                          className="w-[12px] rounded-t-[6px] rounded-b-[2px] bg-[var(--chart-service)] transition-[height] duration-200"
+                          style={{ height: g.heightCollected }}
                         />
                       </div>
                       <span
@@ -501,7 +501,7 @@ export const DashboardPage: React.FC = () => {
                   Tiền đã thu
                 </h2>
                 <span className="text-[12px] text-[var(--text-secondary)]">
-                  {isBqt ? '6 kỳ gần nhất' : 'Kỳ 11/2026'}
+                  {isBqt ? '6 kỳ gần nhất' : `Kỳ ${period.label}`}
                 </span>
               </div>
 
@@ -546,7 +546,7 @@ export const DashboardPage: React.FC = () => {
                     Đã thu
                   </span>
                   <b className="font-semibold text-[var(--text-primary)] tabular-nums">
-                    {formatShortTrieu(isBqt ? collected6 : paidCurrentPeriod)}
+                    {formatShortTrieu(donutCollected)}
                   </b>
                 </div>
                 <div className="flex justify-between gap-[8px]">
@@ -555,7 +555,7 @@ export const DashboardPage: React.FC = () => {
                     Còn phải thu
                   </span>
                   <b className="font-semibold text-[var(--text-primary)] tabular-nums">
-                    {formatShortTrieu(isBqt ? totalDebtAll : dueCurrentPeriod - paidCurrentPeriod)}
+                    {formatShortTrieu(Math.max(0, donutDue - donutCollected))}
                   </b>
                 </div>
               </div>
@@ -566,114 +566,110 @@ export const DashboardPage: React.FC = () => {
           <section {...reveal('up')} className="overflow-hidden rounded-[10px] bg-[var(--bg-surface)]">
             <div className="flex h-[56px] items-center justify-between px-[20px]">
               <h2 className="m-0 text-[16px] font-semibold text-[var(--text-primary)]">
-                {isBqt ? 'Căn nợ lâu nhất' : 'Cần nhắc nộp kỳ 11'}
+                {isBqt ? 'Căn nợ lâu nhất' : `Cần nhắc nộp kỳ ${period.label}`}
               </h2>
               <button
                 type="button"
-                onClick={() => navigate(isBqt ? '/debts?filter=old' : '/ledger?filter=unpaid')}
+                onClick={() => navigate(isBqt ? '/debts?filter=old' : debtsPath)}
                 className="border-0 bg-transparent p-0 text-[13px] font-semibold text-[var(--primary-text)] hover:underline"
               >
-                {isBqt ? 'Mở Công nợ' : `Mở Sổ thu · ${unpaidCount} căn`}
+                {isBqt ? 'Mở Công nợ' : `${liveMode ? 'Mở Công nợ' : 'Mở Sổ thu'} · ${unpaidCount} căn`}
               </button>
             </div>
 
-            <div className="overflow-x-auto">
-              <div className="min-w-[620px]">
-                {!isBqt
-                  ? remindRows.map((h) => {
-                      const done = Boolean(remindedApartments[h.apartmentCode])
-                      const isPartial = h.k11ComputedStatus === 'T'
-                      return (
-                        <div
-                          key={h.apartmentCode}
-                          className="grid min-h-[58px] grid-cols-[36px_64px_minmax(0,1fr)_130px_96px_84px] items-center gap-[12px] border-t border-[var(--line-divider)] px-[20px] text-[14px]"
-                        >
-                          <span className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-[var(--primary-tint)] text-[12px] font-semibold text-[var(--primary-text)]">
-                            {getInitials(h.headOfHouseholdName)}
-                          </span>
-                          <b className="font-mono-code text-[13px] font-semibold text-[var(--text-primary)]">
-                            {h.apartmentCode}
-                          </b>
-                          <span className="flex min-w-0 flex-col">
-                            <span className="truncate text-[var(--text-primary)]">
-                              {h.headOfHouseholdName}
-                            </span>
-                            <span className="text-[12px] text-[var(--text-secondary)]">
-                              {done ? 'Nhắc 16/11' : 'Chưa nhắc'}
-                            </span>
-                          </span>
-                          <span className="text-right font-semibold text-[var(--text-primary)] tabular-nums">
-                            {formatMoney(h.currentPeriodRemain)}
-                          </span>
-                          <span>
-                            <StatusBadge pill tone={isPartial ? 'warning' : 'danger'}>
-                              {isPartial ? 'Nộp thiếu' : 'Chưa nộp'}
-                            </StatusBadge>
-                          </span>
-                          <button
-                            type="button"
-                            disabled={done}
-                            onClick={() => remindApartment(h.apartmentCode)}
-                            className={cn(
-                              'h-[34px] rounded-[10px] border bg-[var(--bg-surface)] text-[13px] font-semibold transition-[background-color] duration-150',
-                              done
-                                ? 'border-[var(--line-card)] text-[var(--text-muted)]'
-                                : 'border-[var(--primary-border)] text-[var(--primary-text)] hover:bg-[var(--bg-surface-subtle)]',
-                            )}
+            {(isBqt ? bqtRows.length : remindRows.length) === 0 ? (
+              <p className="m-0 border-t border-[var(--line-divider)] px-[20px] py-[22px] text-[14px] text-[var(--text-secondary)]">
+                {listEmptyText}
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <div className="min-w-[620px]">
+                  {!isBqt
+                    ? remindRows.map((h) => {
+                        const done = Boolean(m.reminded[h.apartmentCode])
+                        const busy = sending === h.apartmentCode
+                        return (
+                          <div
+                            key={h.apartmentCode}
+                            className="grid min-h-[58px] grid-cols-[36px_64px_minmax(0,1fr)_130px_96px_84px] items-center gap-[12px] border-t border-[var(--line-divider)] px-[20px] text-[14px]"
                           >
-                            {done ? 'Đã nhắc' : 'Nhắc'}
-                          </button>
-                        </div>
-                      )
-                    })
-                  : bqtRows.map((h) => {
-                      const tone =
-                        h.overduePeriodCount >= 3
-                          ? 'danger'
-                          : h.overduePeriodCount === 2
-                            ? 'warning'
-                            : 'neutral'
-                      return (
-                        <div
-                          key={h.apartmentCode}
-                          className="grid min-h-[58px] grid-cols-[36px_64px_minmax(0,1fr)_130px_96px_84px] items-center gap-[12px] border-t border-[var(--line-divider)] px-[20px] text-[14px]"
-                        >
-                          <span className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-[var(--primary-tint)] text-[12px] font-semibold text-[var(--primary-text)]">
-                            {getInitials(h.headOfHouseholdName)}
-                          </span>
-                          <b className="font-mono-code text-[13px] font-semibold text-[var(--text-primary)]">
-                            {h.apartmentCode}
-                          </b>
-                          <span className="flex min-w-0 flex-col">
-                            <span className="truncate text-[var(--text-primary)]">
-                              {h.headOfHouseholdName}
+                            <span className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-[var(--primary-tint)] text-[12px] font-semibold text-[var(--primary-text)]">
+                              {getInitials(h.headName)}
                             </span>
-                            <span className="text-[12px] text-[var(--text-secondary)]">
-                              {h.oldestOverdueMonthIndex !== null
-                                ? `${BILLING_MONTHS[h.oldestOverdueMonthIndex]}/2026`
-                                : '11/2026'}
+                            <b className="font-mono-code text-[13px] font-semibold text-[var(--text-primary)]">
+                              {h.apartmentCode}
+                            </b>
+                            <span className="flex min-w-0 flex-col">
+                              <span className="truncate text-[var(--text-primary)]">{h.headName}</span>
+                              <span className="text-[12px] text-[var(--text-secondary)]">
+                                {done ? 'Đã nhắc' : 'Chưa nhắc'}
+                              </span>
                             </span>
-                          </span>
-                          <span className="text-right font-semibold text-[var(--text-primary)] tabular-nums">
-                            {formatMoney(h.overdueRemain)}
-                          </span>
-                          <span>
-                            <StatusBadge pill tone={tone}>
-                              {h.overduePeriodCount} kỳ
-                            </StatusBadge>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/households/${h.apartmentCode}?tab=debt`)}
-                            className="h-[34px] rounded-[10px] border border-[var(--primary-border)] bg-[var(--bg-surface)] text-[13px] font-semibold text-[var(--primary-text)] transition-[background-color] duration-150 hover:bg-[var(--bg-surface-subtle)]"
+                            <span className="text-right font-semibold text-[var(--text-primary)] tabular-nums">
+                              {formatMoney(h.remain)}
+                            </span>
+                            <span>
+                              <StatusBadge pill tone={h.partial ? 'warning' : 'danger'}>
+                                {h.partial ? 'Nộp thiếu' : 'Chưa nộp'}
+                              </StatusBadge>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={done || busy}
+                              onClick={() => void handleRemind(h)}
+                              className={cn(
+                                'h-[34px] rounded-[10px] border bg-[var(--bg-surface)] text-[13px] font-semibold transition-[background-color] duration-150',
+                                done || busy
+                                  ? 'border-[var(--line-card)] text-[var(--text-muted)]'
+                                  : 'border-[var(--primary-border)] text-[var(--primary-text)] hover:bg-[var(--bg-surface-subtle)]',
+                              )}
+                            >
+                              {done ? 'Đã nhắc' : busy ? 'Đang gửi…' : 'Nhắc'}
+                            </button>
+                          </div>
+                        )
+                      })
+                    : bqtRows.map((h) => {
+                        const tone =
+                          h.periodCount >= 3 ? 'danger' : h.periodCount === 2 ? 'warning' : 'neutral'
+                        return (
+                          <div
+                            key={h.apartmentCode}
+                            className="grid min-h-[58px] grid-cols-[36px_64px_minmax(0,1fr)_130px_96px_84px] items-center gap-[12px] border-t border-[var(--line-divider)] px-[20px] text-[14px]"
                           >
-                            Hồ sơ
-                          </button>
-                        </div>
-                      )
-                    })}
+                            <span className="flex h-[36px] w-[36px] items-center justify-center rounded-full bg-[var(--primary-tint)] text-[12px] font-semibold text-[var(--primary-text)]">
+                              {getInitials(h.headName)}
+                            </span>
+                            <b className="font-mono-code text-[13px] font-semibold text-[var(--text-primary)]">
+                              {h.apartmentCode}
+                            </b>
+                            <span className="flex min-w-0 flex-col">
+                              <span className="truncate text-[var(--text-primary)]">{h.headName}</span>
+                              <span className="text-[12px] text-[var(--text-secondary)]">
+                                từ kỳ {h.oldestPeriodLabel}
+                              </span>
+                            </span>
+                            <span className="text-right font-semibold text-[var(--text-primary)] tabular-nums">
+                              {formatMoney(h.remain)}
+                            </span>
+                            <span>
+                              <StatusBadge pill tone={tone}>
+                                {h.periodCount} kỳ
+                              </StatusBadge>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/households/${h.apartmentCode}?tab=debt`)}
+                              className="h-[34px] rounded-[10px] border border-[var(--primary-border)] bg-[var(--bg-surface)] text-[13px] font-semibold text-[var(--primary-text)] transition-[background-color] duration-150 hover:bg-[var(--bg-surface-subtle)]"
+                            >
+                              Hồ sơ
+                            </button>
+                          </div>
+                        )
+                      })}
+                </div>
               </div>
-            </div>
+            )}
           </section>
         </div>
 
@@ -695,7 +691,7 @@ export const DashboardPage: React.FC = () => {
             {profileStats.map((s) => (
               <div key={s.label} className="flex flex-col items-center gap-[2px] text-center">
                 <b className="text-[17px] font-semibold text-[var(--primary-text)] tabular-nums">
-                  {s.value}
+                  {m.loading ? '…' : s.value}
                 </b>
                 <span className="text-[11px] leading-[15px] text-[var(--text-secondary)]">
                   {s.label}
@@ -706,57 +702,49 @@ export const DashboardPage: React.FC = () => {
 
           <div className="flex flex-col gap-[12px]">
             <h2 className="m-0 text-[15px] font-semibold text-[var(--text-secondary-strong)]">
-              Tháng 11/2026
+              {m.calendar.monthLabel}
             </h2>
             <div className="grid grid-cols-7 gap-[2px]">
-              {WEEK_DAYS.map((d) => {
-                const isToday = 'today' in d && d.today
-                return (
-                  <div
-                    key={d.n}
-                    title={d.title}
+              {m.calendar.days.map((d) => (
+                <div
+                  key={d.key}
+                  title={d.title}
+                  className={cn(
+                    'flex flex-col items-center gap-[8px] rounded-[20px] pt-[10px] pb-[8px]',
+                    d.isToday && 'bg-[rgba(113,221,177,.16)]',
+                  )}
+                >
+                  <span className="text-[12px] font-medium text-[var(--text-secondary)]">{d.dow}</span>
+                  <span
                     className={cn(
-                      'flex flex-col items-center gap-[8px] rounded-[20px] pt-[10px] pb-[8px]',
-                      isToday && 'bg-[rgba(113,221,177,.16)]',
+                      'text-[15px] tabular-nums',
+                      d.isToday
+                        ? 'font-bold text-[var(--today-text)]'
+                        : 'font-medium text-[var(--text-secondary-strong)]',
                     )}
                   >
-                    <span className="text-[12px] font-medium text-[var(--text-secondary)]">
-                      {d.dow}
-                    </span>
-                    <span
-                      className={cn(
-                        'text-[15px] tabular-nums',
-                        isToday
-                          ? 'font-bold text-[var(--today-text)]'
-                          : 'font-medium text-[var(--text-secondary-strong)]',
-                      )}
-                    >
-                      {d.n}
-                    </span>
-                    <span
-                      className="h-[5px] w-[5px] rounded-full"
-                      style={{
-                        backgroundColor:
-                          d.dot === 'due'
-                            ? '#E2574C'
-                            : d.dot === 'remind'
-                              ? '#1A4EBA'
-                              : 'transparent',
-                      }}
-                    />
-                  </div>
-                )
-              })}
+                    {d.day}
+                  </span>
+                  <span
+                    className="h-[5px] w-[5px] rounded-full"
+                    style={{
+                      backgroundColor: d.dot === 'due' ? '#E2574C' : d.dot === 'remind' ? '#1A4EBA' : 'transparent',
+                    }}
+                  />
+                </div>
+              ))}
             </div>
             <div className="flex gap-[14px] text-[11px] text-[var(--text-secondary)]">
               <span className="flex items-center gap-[5px]">
                 <span className="h-[6px] w-[6px] rounded-full bg-[#E2574C]" />
                 Hạn nộp
               </span>
-              <span className="flex items-center gap-[5px]">
-                <span className="h-[6px] w-[6px] rounded-full bg-[#1A4EBA]" />
-                Nhắc nộp
-              </span>
+              {m.calendar.days.some((d) => d.dot === 'remind') && (
+                <span className="flex items-center gap-[5px]">
+                  <span className="h-[6px] w-[6px] rounded-full bg-[#1A4EBA]" />
+                  Nhắc nộp
+                </span>
+              )}
             </div>
           </div>
 
@@ -792,6 +780,8 @@ export const DashboardPage: React.FC = () => {
               )
             })}
           </div>
+
+          {asideExtra}
         </aside>
       </div>
     </div>

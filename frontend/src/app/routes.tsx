@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Receipt,
+  ScrollText,
   ShieldCheck,
   Users,
   Wallet,
@@ -22,6 +23,8 @@ export interface AppRoute {
   category?: NavGroupHeader
   badgeTone?: 'normal' | 'warn'
   roles?: UserRole[]
+  /** Trang chỉ có ở chế độ demo (chưa nối API): ẩn khỏi menu khi đăng nhập thật. */
+  demoOnly?: boolean
   element: ReactNode
 }
 
@@ -38,6 +41,8 @@ export const appRoutes: AppRoute[] = [
     icon: BookOpen,
     category: 'THU PHÍ & TÀI CHÍNH',
     roles: ['ADMIN', 'KE_TOAN', 'TRUONG_BQT'],
+    // Sổ thu chỉ chạy trên dữ liệu mẫu; khi đăng nhập thật dùng trang Công nợ.
+    demoOnly: true,
     element: lazyPage(() => import('../features/ledger/LedgerPage'), 'LedgerPage'),
   },
   {
@@ -86,6 +91,9 @@ export const appRoutes: AppRoute[] = [
     title: 'Báo cáo',
     icon: ChartColumn,
     category: 'VẬN HÀNH & DỮ LIỆU',
+    // Khớp backend: /api/reports/fees (ADMIN, KE_TOAN, TRUONG_BQT),
+    // /api/reports/residents (ADMIN, TRUONG_BQT, CAN_BO_CU_DAN). Cán bộ cư dân chỉ thấy phần báo cáo cư dân.
+    roles: ['ADMIN', 'KE_TOAN', 'TRUONG_BQT', 'CAN_BO_CU_DAN'],
     element: lazyPage(() => import('../features/reports/ReportsPage'), 'ReportsPage'),
   },
   {
@@ -93,8 +101,18 @@ export const appRoutes: AppRoute[] = [
     title: 'Tài khoản',
     icon: ShieldCheck,
     category: 'QUẢN TRỊ',
-    roles: ['ADMIN', 'TRUONG_BQT'],
+    // Khớp backend: /api/users chỉ cho ADMIN
+    roles: ['ADMIN'],
     element: lazyPage(() => import('../features/users/UsersPage'), 'UsersPage'),
+  },
+  {
+    path: '/audit-logs',
+    title: 'Nhật ký',
+    icon: ScrollText,
+    category: 'QUẢN TRỊ',
+    // Khớp backend: /api/audit-logs chỉ cho TRUONG_BQT
+    roles: ['TRUONG_BQT'],
+    element: lazyPage(() => import('../features/audit/AuditLogsPage'), 'AuditLogsPage'),
   },
 ]
 

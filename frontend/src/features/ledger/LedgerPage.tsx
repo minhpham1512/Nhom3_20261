@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { ChevronRight, CircleCheck, Clock, TriangleAlert, Wallet } from 'lucide-react'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
 import { formatMoney, formatShortTrieu, normalizeSearchText } from '../bluemoon/format'
@@ -9,7 +9,13 @@ import { cn } from '../../lib/cn'
 type LedgerFilter = 'all' | 'unpaid' | 'C' | 'T' | 'old'
 type SortKey = 'apt' | 'debt'
 
+/** Sổ thu chỉ có dữ liệu mẫu: khi đăng nhập thật chuyển sang trang Công nợ (dữ liệu từ API). */
 export const LedgerPage: React.FC = () => {
+  const { liveMode } = useBlueMoon()
+  return liveMode ? <Navigate to="/debts" replace /> : <DemoLedgerPage />
+}
+
+const DemoLedgerPage: React.FC = () => {
   const [searchParams] = useSearchParams()
   const initialFilter = searchParams.get('filter')
   const [filter, setFilter] = useState<LedgerFilter>(() =>

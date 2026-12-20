@@ -11,6 +11,12 @@ import { AppDrawer } from '../components/AppDrawer'
 import { ToastNotification } from '../components/BlueMoonUI'
 import { GlobalSearchBox } from '../features/search/GlobalSearchBox'
 import { cn } from '../lib/cn'
+import { useLoadable } from '../features/households/householdsApi'
+import { billingApi } from '../features/receipts/receiptsApi'
+import type { UserRole } from '@shared'
+
+/** Vai trò được gọi GET /api/debts (khớp backend). */
+const DEBT_READERS: UserRole[] = ['ADMIN', 'KE_TOAN', 'TRUONG_BQT']
 
 const GROUP_ORDER: Array<NavGroupHeader | undefined> = [
   undefined,
@@ -24,17 +30,29 @@ export const MainLayout: React.FC = () => {
   const { theme, toggleTheme } = useTheme()
   const { countPartial, countUnpaid, overdueHouseholds, toast, closeDrawer, liveMode } = useBlueMoon()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   // Trang /search đã có ô tìm kiếm riêng
-  const onSearchPage = useLocation().pathname === '/search'
+  const onSearchPage = pathname === '/search'
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
-  const visibleRoutes = appRoutes.filter((r) => canAccess(r, user?.role))
+  const visibleRoutes = appRoutes.filter((r) => canAccess(r, user?.role) && !(liveMode && r.demoOnly))
   const grouped = GROUP_ORDER.map((header) => ({
     header,
     items: visibleRoutes.filter((r) => r.category === header),
   })).filter((g) => g.items.length > 0)
 
+  // Đăng nhập thật: số hộ còn nợ lấy từ GET /api/debts (chỉ cần tổng, pageSize = 1).
+  // Tải lại mỗi khi chuyển trang để con số không cũ sau khi thu tiền.
+  const canReadDebts = Boolean(user && DEBT_READERS.includes(user.role))
+  const liveDebtCount = useLoadable(liveMode && canReadDebts ? `nav-debts-${pathname}` : null, () =>
+    billingApi.listDebts({ page: 1, pageSize: 1 }).then((d) => d.total),
+  )
+
   const getBadgeForPath = (path: string): string | undefined => {
+    if (liveMode) {
+      if (path === '/debts' && liveDebtCount.data) return String(liveDebtCount.data)
+      return undefined
+    }
     if (path === '/ledger') return String(countPartial + countUnpaid)
     if (path === '/debts') return String(overdueHouseholds.length)
     return undefined
@@ -124,9 +142,8 @@ export const MainLayout: React.FC = () => {
         ))}
       </div>
 
-      <div className="min-h-[20px] flex-1" />
-
-      <div className="flex flex-col gap-[2px]">
+      {/* Nhóm tiện ích nằm ngay dưới menu chính (không đẩy xuống đáy, tránh khoảng trống lớn khi ít mục) */}
+      <div className="mt-[16px] flex flex-col gap-[2px] border-t border-[var(--line-divider)] pt-[12px]">
         <button
           type="button"
           onClick={toggleTheme}

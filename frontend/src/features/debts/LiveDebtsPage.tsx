@@ -39,7 +39,7 @@ export const LiveDebtsPage: React.FC = () => {
   const { flash } = useBlueMoon()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const canCollect = user?.role === 'ADMIN' || user?.role === 'KE_TOAN'
+  const canCollect = user?.role === 'KE_TOAN'
 
   // Dashboard liên kết tới đây với ?filter=old cho "nợ quá hạn": các kỳ trước kỳ hiện tại.
   const isOverdueLink = searchParams.get('filter') === 'old'

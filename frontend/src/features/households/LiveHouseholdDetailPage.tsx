@@ -247,7 +247,7 @@ const HouseholdView: React.FC<{ id: number }> = ({ id }) => {
       )}
 
       {(user?.role === 'ADMIN' || user?.role === 'KE_TOAN' || user?.role === 'TRUONG_BQT') && (
-        <PaymentHistorySection householdId={h.id} canWrite={user?.role === 'ADMIN' || user?.role === 'KE_TOAN'} />
+        <PaymentHistorySection householdId={h.id} canWrite={user?.role === 'KE_TOAN'} />
       )}
 
       {drawer?.type === 'edit' && (
