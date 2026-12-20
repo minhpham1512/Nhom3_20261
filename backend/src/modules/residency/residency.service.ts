@@ -169,10 +169,17 @@ function toRecord(row: RecordRow) {
 export async function listResidenceRecords(q: z.infer<typeof listResidenceRecordsQuery>) {
   await refreshResidenceStatuses();
   const now = parseDateOnly(today());
+  // Điều kiện trên nhân khẩu gộp chung một khóa `nhanKhau` (spread hai lần sẽ ghi đè nhau).
+  const memberWhere: Prisma.NhanKhauWhereInput = {
+    ...(q.householdId ? { hoGiaDinhId: q.householdId } : {}),
+    // "Còn hiệu lực" chỉ tính người còn ở, thuộc hộ đang ở: đăng ký của người đã chuyển đi/qua đời
+    // vẫn giữ ngày kết thúc cũ trong lịch sử nhưng không còn ý nghĩa.
+    ...(q.currentOnly ? { trangThai: { notIn: GONE_STATUSES }, hoGiaDinh: { trangThai: "DANG_O" } } : {}),
+  };
   const where: Prisma.TamTruTamVangWhereInput = {
     ...(q.type ? { loaiKhaiBao: q.type } : {}),
     ...(q.memberId ? { nhanKhauId: q.memberId } : {}),
-    ...(q.householdId ? { nhanKhau: { hoGiaDinhId: q.householdId } } : {}),
+    ...(Object.keys(memberWhere).length > 0 ? { nhanKhau: memberWhere } : {}),
     ...(q.currentOnly ? { tuNgay: { lte: now }, denNgay: { gte: now } } : {}),
   };
   const [total, rows] = await Promise.all([
