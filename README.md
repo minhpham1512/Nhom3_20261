@@ -14,10 +14,22 @@ cp .env.example .env          # PowerShell: Copy-Item .env.example .env
 npm run db:up                 # bật PostgreSQL 18 trong Docker, chờ tới khi sẵn sàng
 npm install                   # cài Prisma, tự sinh Prisma Client
 npm run db:deploy             # tạo bảng, ràng buộc, index từ prisma/migrations
-npm run db:seed               # dữ liệu mẫu + tài khoản admin / Admin@123
+npm run db:seed               # dữ liệu mẫu + tài khoản thử (xem bên dưới)
 ```
 CSDL chạy ở **localhost:5433** (không phải 5432, để không đụng PostgreSQL cài sẵn trên máy).
 Kết nối bằng pgAdmin/DBeaver: host `localhost`, port `5433`, user `postgres`, mật khẩu `postgres`, database `bluemoon_db`.
+
+**Tài khoản trong dữ liệu mẫu** (chỉ dùng cho máy dev):
+
+| Đăng nhập | Mật khẩu | Vai trò |
+|---|---|---|
+| `admin` | `Admin@123` | Quản trị viên |
+| `ketoan` | `Demo@123` | Kế toán |
+| `canbo` | `Demo@123` | Cán bộ cư dân |
+| `truongbqt` | `Demo@123` | Trưởng Ban quản trị |
+| `cudan` | `Demo@123` | Cư dân, xem hộ 12A05 |
+
+`npm run db:seed` chỉ chạy được trên CSDL trống. Muốn nạp lại dữ liệu mẫu thì dùng `npm run db:reset`.
 
 ## Lệnh thường dùng (chạy trong `backend/`)
 | Lệnh | Khi nào dùng |

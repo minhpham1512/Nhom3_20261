@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import type {
-  AuditAction,
   AuditLog,
   AuditLogListResponse,
   CampaignListResponse,
@@ -18,6 +17,7 @@ import { apiErrorMessage } from '../../lib/errors'
 import { fetchActiveHouseholdTotals } from '../households/householdsApi'
 import { VEHICLE_LABEL } from '../vehicles/vehiclesApi'
 import type { SeedAuditEntry } from './seed'
+import { describeAuditLog } from '../audit/auditText'
 import type { ComputedAccountRow, ComputedCampaignRow, ComputedFeeRow } from './useBlueMoon'
 
 /* ---------- Ngày tháng (theo giờ máy, không theo ngày giả 16/11/2026 của dữ liệu mẫu) ---------- */
@@ -163,21 +163,12 @@ function toAccountRow(u: User): ComputedAccountRow {
   }
 }
 
-const ACTION_LABELS: Record<AuditAction, string> = {
-  CREATE: 'Tạo',
-  UPDATE: 'Cập nhật',
-  DELETE: 'Xóa',
-  CANCEL: 'Hủy',
-  STATUS_CHANGE: 'Đổi trạng thái',
-  RESET_PASSWORD: 'Cấp mật khẩu tạm',
-}
-
 function toAuditEntry(l: AuditLog): SeedAuditEntry {
   return {
     id: l.id,
     time: formatDateTime(l.createdAt),
     username: l.username || 'Hệ thống',
-    description: `${ACTION_LABELS[l.action] ?? l.action} ${l.entityType}${l.entityId ? ` #${l.entityId}` : ''}`,
+    description: describeAuditLog(l),
   }
 }
 
@@ -307,12 +298,13 @@ export function useLiveData(role: UserRole | null): LiveData {
     [load],
   )
 
+  // Vài dòng gần nhất cho trang tổng quan; trang Nhật ký tự tải theo bộ lọc.
   const reloadAuditLogs = useCallback(
     () =>
       load(
         'auditLogs',
         async () => {
-          const { data } = await api.get<AuditLogListResponse>('/audit-logs', { params: { pageSize: 50 } })
+          const { data } = await api.get<AuditLogListResponse>('/audit-logs', { params: { pageSize: 10 } })
           return data.items.map(toAuditEntry)
         },
         setAuditLogs,

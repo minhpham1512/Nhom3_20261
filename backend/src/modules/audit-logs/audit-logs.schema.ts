@@ -18,6 +18,8 @@ export const listAuditLogsQuery = z
   .object({
     ...pageQuery,
     userId: z.coerce.number().int().min(1).optional(),
+    // Tìm theo một phần tên đăng nhập, không phân biệt hoa thường (Trưởng BQT không xem được danh sách tài khoản)
+    username: z.string().trim().min(1).optional(),
     action: auditActionEnum.optional(),
     entityType: z.string().trim().min(1).optional(),
     from: isoDateTime.optional(),
