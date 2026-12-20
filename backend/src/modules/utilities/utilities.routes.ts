@@ -6,7 +6,7 @@ import * as utilities from "./utilities.service.js";
 
 // Quyền theo x-roles trong doc/swagger.yaml (US30).
 const canRead = requireRoles("ADMIN", "KE_TOAN", "TRUONG_BQT");
-const canWrite = requireRoles("KE_TOAN", "ADMIN");
+const canWrite = requireRoles("KE_TOAN");
 
 export const utilityChargesRouter = Router();
 

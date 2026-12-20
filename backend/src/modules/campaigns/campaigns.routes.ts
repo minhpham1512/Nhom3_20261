@@ -8,7 +8,7 @@ import * as campaigns from "./campaigns.service.js";
 export const campaignsRouter = Router();
 
 const canRead = requireRoles("ADMIN", "KE_TOAN", "TRUONG_BQT");
-const canWrite = requireRoles("KE_TOAN", "ADMIN");
+const canWrite = requireRoles("KE_TOAN");
 
 campaignsRouter.get("/", canRead, async (req, res) => {
   res.json(await campaigns.listCampaigns(parse(listCampaignsQuery, req.query)));

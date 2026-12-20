@@ -5,13 +5,25 @@ import { BILLING_MONTHS } from '../bluemoon/seed'
 import { formatMoney, formatPercent, formatShortNumber, formatShortTrieu } from '../bluemoon/format'
 import { KpiStrip, PageHeader } from '../../components/BlueMoonUI'
 import { LineChartCard, type LineChartCardProps } from './LineChartCard'
+import { useAuth } from '../auth/useAuth'
 import { LiveReportsPage } from './LiveReportsPage'
+import { ResidentReportSection } from './ResidentReportSection'
 
 /** Đăng nhập thật dùng API; chế độ demo dùng dữ liệu mẫu. */
 export const ReportsPage: React.FC = () => {
   const { liveMode } = useBlueMoon()
+  const { user } = useAuth()
+  // Cán bộ cư dân không được xem số liệu tài chính: chỉ có phần báo cáo cư dân.
+  if (user?.role === 'CAN_BO_CU_DAN') return <ResidentOnlyReportsPage />
   return liveMode ? <LiveReportsPage /> : <DemoReportsPage />
 }
+
+const ResidentOnlyReportsPage: React.FC = () => (
+  <>
+    <PageHeader title="Báo cáo" subtitle="Hộ, nhân khẩu, tạm trú / tạm vắng" />
+    <ResidentReportSection />
+  </>
+)
 
 const DemoReportsPage: React.FC = () => {
   const {

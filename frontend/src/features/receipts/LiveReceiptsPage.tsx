@@ -22,7 +22,7 @@ const PAGE_BUTTON =
 export const LiveReceiptsPage: React.FC = () => {
   const { user } = useAuth()
   const { flash } = useBlueMoon()
-  const canWrite = user?.role === 'ADMIN' || user?.role === 'KE_TOAN'
+  const canWrite = user?.role === 'KE_TOAN'
 
   const [month, setMonth] = useState(currentMonth())
   const [status, setStatus] = useState<StatusFilter>('ALL')

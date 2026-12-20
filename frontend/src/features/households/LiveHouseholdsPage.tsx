@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronRight, House, Ruler, Users } from 'lucide-react'
 import type { HouseholdStatus } from '@shared'
 import { useAuth } from '../auth/useAuth'
@@ -25,8 +25,11 @@ export const LiveHouseholdsPage: React.FC = () => {
   const [status, setStatus] = useState<StatusFilter>('DANG_O')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
-  const [creating, setCreating] = useState(false)
-  const [importing, setImporting] = useState(false)
+  // ?action=create | import (từ thao tác nhanh ở Tổng quan) mở sẵn ngăn tương ứng.
+  const [searchParams] = useSearchParams()
+  const action = canWrite ? searchParams.get('action') : null
+  const [creating, setCreating] = useState(action === 'create')
+  const [importing, setImporting] = useState(action === 'import')
   // Tăng sau khi nhập file để tải lại các thẻ tổng số hộ, tổng diện tích
   const [totalsVersion, setTotalsVersion] = useState(0)
   // Gõ tìm kiếm không gọi API ở từng phím một cách gấp gáp.

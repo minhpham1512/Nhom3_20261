@@ -9,7 +9,7 @@ export const contributionsRouter = Router();
 
 // Quyền theo x-roles trong doc/swagger.yaml (US19).
 const canRead = requireRoles("ADMIN", "KE_TOAN", "TRUONG_BQT");
-const canWrite = requireRoles("KE_TOAN", "ADMIN");
+const canWrite = requireRoles("KE_TOAN");
 
 contributionsRouter.get("/", canRead, async (req, res) => {
   res.json(await contributions.listContributions(parse(listContributionsQuery, req.query)));

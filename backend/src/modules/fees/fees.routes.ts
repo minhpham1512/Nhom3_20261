@@ -8,7 +8,7 @@ import * as fees from "./fees.service.js";
 export const feesRouter = Router();
 
 const canRead = requireRoles("ADMIN", "KE_TOAN", "TRUONG_BQT");
-const canWrite = requireRoles("KE_TOAN", "ADMIN");
+const canWrite = requireRoles("KE_TOAN");
 
 feesRouter.get("/", canRead, async (req, res) => {
   res.json(await fees.listFees(parse(listFeesQuery, req.query)));

@@ -16,7 +16,7 @@ import { renderReceiptHtml } from "./receipts.print.js";
 export const receiptsRouter = Router();
 
 const canRead = requireRoles("ADMIN", "KE_TOAN", "TRUONG_BQT");
-const canWrite = requireRoles("KE_TOAN", "ADMIN");
+const canWrite = requireRoles("KE_TOAN");
 
 // Gắn tại /api/households, sau householdsRouter: GET /api/households/:householdId/receipts (US24)
 export const householdReceiptsRouter = Router();

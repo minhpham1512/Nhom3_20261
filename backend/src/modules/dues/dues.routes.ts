@@ -8,7 +8,7 @@ import * as dues from "./dues.service.js";
 export const duesRouter = Router();
 
 const canRead = requireRoles("ADMIN", "KE_TOAN", "TRUONG_BQT");
-const canWrite = requireRoles("KE_TOAN", "ADMIN");
+const canWrite = requireRoles("KE_TOAN");
 
 duesRouter.get("/", canRead, async (req, res) => {
   res.json(await dues.listDues(parse(listDuesQuery, req.query)));
