@@ -475,6 +475,7 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
       confirmPriceWarning = false,
       calculationMethod = 'THEO_DIEN_TICH',
       vehicleType,
+      startMonth,
     }: {
       key: string | null
       name: string
@@ -482,14 +483,14 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
       confirmPriceWarning?: boolean
       calculationMethod?: CalculationMethod
       vehicleType?: VehicleType
+      startMonth?: string
     }): Promise<'saved' | 'confirm' | 'error'> => {
       const trimmedName = name.trim()
 
       if (liveMode) {
-        // Đổi giá chỉ áp dụng từ kỳ sau. Giá phí dịch vụ ngoài khung 2.500–16.500 cần người dùng xác nhận.
-        // Khoản nhập tay không có giá cũ để giữ nên nhập được ngay cho kỳ này.
-        const effectiveFrom =
-          calculationMethod === 'NHAP_TAY' ? `${todayIso().slice(0, 7)}-01` : firstDayOfNextMonthIso()
+        // Đổi giá chỉ áp dụng từ kỳ sau; khoản mới không có giá cũ để giữ nên thu từ kỳ người dùng chọn.
+        // Giá phí dịch vụ ngoài khung 2.500–16.500 cần người dùng xác nhận.
+        const effectiveFrom = key ? firstDayOfNextMonthIso() : `${startMonth ?? todayIso().slice(0, 7)}-01`
         try {
           if (!key) {
             await api.post('/fees', {

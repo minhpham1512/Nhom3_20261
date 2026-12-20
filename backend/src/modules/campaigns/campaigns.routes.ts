@@ -15,7 +15,7 @@ campaignsRouter.get("/", canRead, async (req, res) => {
 });
 
 campaignsRouter.post("/", canWrite, async (req, res) => {
-  res.status(201).json(await campaigns.createCampaign(parse(campaignCreateBody, req.body)));
+  res.status(201).json(await campaigns.createCampaign(parse(campaignCreateBody, req.body), req.user!.id));
 });
 
 campaignsRouter.get("/:campaignId", canRead, async (req, res) => {

@@ -1,8 +1,10 @@
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { z } from "zod";
 import { prisma } from "../../lib/db.js";
+import { recordAuditLog } from "../../lib/audit.js";
 import { notFound } from "../../lib/errors.js";
 import { parseDateOnly, today, toDateOnly } from "../../lib/dates.js";
+import { existingUserId } from "../dues/dues.service.js";
 import type { campaignCreateBody } from "./campaigns.schema.js";
 
 type CampaignStatus = "UPCOMING" | "OPEN" | "CLOSED";
@@ -56,17 +58,31 @@ export async function getCampaign(id: number) {
 }
 
 // Mỗi đợt gắn với một khoản thu TU_NGUYEN (đơn giá 0, không phải công nợ) vì dot_dong_gop.khoan_thu_id NOT NULL.
-export async function createCampaign(body: z.infer<typeof campaignCreateBody>) {
-  const row = await prisma.dotDongGop.create({
-    data: {
-      tenDot: body.name,
-      moTa: body.description,
-      ngayBatDau: parseDateOnly(body.startDate),
-      ngayKetThuc: parseDateOnly(body.endDate),
-      khoanThu: {
-        create: { tenKhoanThu: body.name, loaiKhoanThu: "TU_NGUYEN", donGia: 0 },
+export async function createCampaign(body: z.infer<typeof campaignCreateBody>, userId: number | null) {
+  const actor = await existingUserId(userId);
+  const row = await prisma.$transaction(async (tx) => {
+    const created = await tx.dotDongGop.create({
+      data: {
+        tenDot: body.name,
+        moTa: body.description,
+        ngayBatDau: parseDateOnly(body.startDate),
+        ngayKetThuc: parseDateOnly(body.endDate),
+        khoanThu: {
+          create: { tenKhoanThu: body.name, loaiKhoanThu: "TU_NGUYEN", donGia: 0 },
+        },
       },
-    },
+    });
+    await recordAuditLog(
+      {
+        taiKhoanId: actor,
+        hanhDong: "CREATE",
+        tenBang: "dot_dong_gop",
+        banGhiId: created.id,
+        duLieuMoi: { name: body.name, startDate: body.startDate, endDate: body.endDate },
+      },
+      tx,
+    );
+    return created;
   });
   return toCampaign(row);
 }

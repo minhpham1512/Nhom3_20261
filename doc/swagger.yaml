@@ -3914,7 +3914,7 @@ components:
           description: Diện tích tại thời điểm lập (snapshot); bằng 0 nếu khoản không tính theo diện tích.
         unitPrice:
           $ref: '#/components/schemas/Money'
-          description: Đơn giá tại thời điểm lập (snapshot); với khoản `NHAP_TAY` là số tiền đã nhập.
+          description: Đơn giá tại thời điểm lập (snapshot); bằng 0 với khoản `NHAP_TAY` (số tiền nhập nằm ở `amountDue`).
         quantity:
           type:
           - integer

@@ -151,7 +151,7 @@ export async function saveUtilityCharges(body: z.infer<typeof utilityChargesBody
             khoanThuId: fee.id,
             kyThu: body.month,
             soTienPhaiNop: amount,
-            donGia: amount,
+            donGia: 0n, // khoản nhập tay không có đơn giá
             trangThai: dueStatusOf(amount, 0n),
             hanNop: dueDate ?? null,
           },
@@ -174,7 +174,7 @@ export async function saveUtilityCharges(body: z.infer<typeof utilityChargesBody
         // Điều kiện so_tien_da_nop = 0 chặn trường hợp vừa có người thu tiền trong lúc đang sửa
         const { count } = await tx.phiPhaiNop.updateMany({
           where: { id: due.id, soTienDaNop: 0n },
-          data: { soTienPhaiNop: amount, donGia: amount, trangThai: dueStatusOf(amount, 0n), hanNop: dueDate },
+          data: { soTienPhaiNop: amount, donGia: 0n, trangThai: dueStatusOf(amount, 0n), hanNop: dueDate },
         });
         if (count === 0) throw dueHasPayments(apartmentOf.get(item.householdId)!, fee.tenKhoanThu);
       }

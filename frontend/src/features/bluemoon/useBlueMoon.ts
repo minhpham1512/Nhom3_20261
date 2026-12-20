@@ -158,6 +158,8 @@ export interface BlueMoonContextValue {
     /** Chỉ dùng khi tạo mới. */
     calculationMethod?: CalculationMethod
     vehicleType?: VehicleType
+    /** Kỳ bắt đầu thu (YYYY-MM), chỉ dùng khi tạo mới; mặc định là kỳ hiện tại. */
+    startMonth?: string
   }) => Promise<'saved' | 'confirm' | 'error'>
   recordDonation: (params: { campaignIndex: number; apartmentCode: string; amount: number }) => void
   createCampaign: (params: { name: string; endDate: string }) => Promise<void>

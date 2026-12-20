@@ -240,7 +240,8 @@ model PhiPhaiNop {
   soTienPhaiNop   BigInt            @map("so_tien_phai_nop")
   soTienDaNop     BigInt            @default(0) @map("so_tien_da_nop")
   trangThai       String            @default("CHUA_NOP") @map("trang_thai") @db.VarChar(20)
-  // Snapshot lúc lập: đơn giá (đ/m²) và diện tích (m²); đổi giá/diện tích sau này không ảnh hưởng kỳ cũ
+  // Snapshot lúc lập: đơn giá (đ/m² hoặc đ/xe) và diện tích (m²); đổi giá/diện tích sau này không ảnh hưởng kỳ cũ.
+  // Khoản NHAP_TAY không có đơn giá: don_gia = 0, số tiền nhập nằm ở so_tien_phai_nop.
   donGia          BigInt            @default(0) @map("don_gia")
   dienTich        Decimal           @default(0) @map("dien_tich") @db.Decimal(8, 2)
   // Số xe tính phí ở kỳ đó (chỉ với khoản THEO_SO_XE), snapshot như don_gia
