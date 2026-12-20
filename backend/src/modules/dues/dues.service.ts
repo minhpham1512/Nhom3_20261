@@ -105,10 +105,10 @@ export async function getDue(id: number) {
 
 /* ---------- Lập danh sách phải nộp theo tháng (US17) ---------- */
 
-/** Đơn giá áp dụng cho kỳ = mốc có ngày hiệu lực lớn nhất không vượt quá ngày cuối kỳ. */
-function priceForMonth(prices: { donGia: bigint; ngayHieuLuc: Date }[], lastDay: string) {
+/** Đơn giá áp dụng cho kỳ = mốc có ngày hiệu lực lớn nhất không vượt quá ngày đầu kỳ (đổi giá giữa tháng thì kỳ sau mới áp dụng). */
+function priceForMonth(prices: { donGia: bigint; ngayHieuLuc: Date }[], firstDay: string) {
   return prices
-    .filter((p) => toDateOnly(p.ngayHieuLuc) <= lastDay)
+    .filter((p) => toDateOnly(p.ngayHieuLuc) <= firstDay)
     .sort((a, b) => b.ngayHieuLuc.getTime() - a.ngayHieuLuc.getTime())[0]?.donGia;
 }
 
@@ -122,9 +122,9 @@ export async function generateDues(body: z.infer<typeof generateDuesBody>, userI
     include: { lichSuDonGia: true },
     orderBy: { id: "asc" },
   });
-  // Khoản mới tạo có mốc giá đầu tiên sau kỳ này thì chưa thu ở kỳ này.
+  // Khoản mới tạo có mốc giá đầu tiên sau ngày đầu kỳ thì chưa thu ở kỳ này.
   const feePrices = fees.flatMap((f) => {
-    const unitPrice = priceForMonth(f.lichSuDonGia, lastDay);
+    const unitPrice = priceForMonth(f.lichSuDonGia, firstDay);
     return unitPrice === undefined ? [] : [{ feeId: f.id, method: f.cachTinh, vehicleType: f.loaiXe, unitPrice }];
   });
   if (feePrices.length === 0) {

@@ -41,9 +41,14 @@ WHERE hgd.ma_ho_khau = 'HK-12A05';
 
 -- 5. Hai khoản thu bắt buộc tính theo m²: phí dịch vụ 5.000 đ/m²/tháng và phí quản lý 7.000 đ/m²/tháng
 --    don_gia là BIGINT, đơn vị đồng (NFR-007)
-INSERT INTO khoan_thu (ten_khoan_thu, loai_khoan_thu, don_gia, don_vi_tinh)
+INSERT INTO khoan_thu (ten_khoan_thu, loai_khoan_thu, don_gia, don_vi_tinh, ngay_ap_dung)
 VALUES
-('Phí dịch vụ chung cư', 'BAT_BUOC', 5000, 'VND/m2/thang'),
-('Phí quản lý BlueMoon', 'BAT_BUOC', 7000, 'VND/m2/thang');
+('Phí dịch vụ chung cư', 'BAT_BUOC', 5000, 'VND/m2/thang', '2026-01-01'),
+('Phí quản lý BlueMoon', 'BAT_BUOC', 7000, 'VND/m2/thang', '2026-01-01');
+
+-- 6. Mốc đơn giá đầu tiên của các khoản trên: lập danh sách phải nộp đọc giá từ lich_su_don_gia,
+--    thiếu mốc giá thì khoản thu không được tính ở kỳ nào
+INSERT INTO lich_su_don_gia (khoan_thu_id, don_gia, ngay_hieu_luc)
+SELECT id, don_gia, ngay_ap_dung FROM khoan_thu WHERE loai_khoan_thu = 'BAT_BUOC';
 
 COMMIT;

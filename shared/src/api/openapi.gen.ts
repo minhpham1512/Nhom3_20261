@@ -295,6 +295,7 @@ export interface paths {
          * @description US08. Chỉ cho phép xóa/ngừng quản lý khi hộ không còn khoản phí chưa nộp.
          *     Không xóa nếu còn công nợ. Để bảo toàn lịch sử, triển khai dùng xóa mềm
          *     (chuyển status sang DA_CHUYEN_DI) thay vì xóa vật lý dữ liệu liên quan.
+         *     US28. Xe đang gửi của hộ được tự động hủy gửi, để biển số đăng ký lại được ở hộ khác.
          */
         delete: operations["deleteHousehold"];
         options?: never;
@@ -489,7 +490,12 @@ export interface paths {
         put?: never;
         /**
          * Tạo khoản thu bắt buộc
-         * @description US14. Khoản thu bắt buộc được tính theo đơn giá/m²/tháng.
+         * @description US14, US27, US30. Số tiền phải nộp được tính theo `calculationMethod`:
+         *     - `THEO_DIEN_TICH` (mặc định): đơn giá/m²/tháng × diện tích hộ.
+         *     - `THEO_SO_XE`: đơn giá/xe/tháng × số xe cùng loại hộ đang gửi trong kỳ. Bắt buộc có
+         *       `vehicleType`; mỗi loại xe chỉ có một khoản đang hoạt động (409 VEHICLE_FEE_EXISTS).
+         *     - `NHAP_TAY`: không có đơn giá, kế toán nhập số tiền từng hộ qua /api/utility-charges.
+         *
          *     Với phí dịch vụ (`category = SERVICE_FEE`), đơn giá ngoài khoảng 2.500–16.500 VND/m² phải
          *     phát cảnh báo và yêu cầu xác nhận: lần gọi đầu trả 409 PRICE_WARNING_CONFIRMATION_REQUIRED
          *     (kèm `details.minPrice`, `details.maxPrice`), gọi lại với `confirmPriceWarning = true` để lưu.
@@ -528,9 +534,11 @@ export interface paths {
          *     hiệu lực mới (xem lịch sử ở GET /api/fees/{feeId}/prices); các kỳ phải nộp đã lập không bị
          *     thay đổi. `effectiveFrom` nên là ngày đầu tháng và không được thuộc kỳ đã lập danh sách phải
          *     nộp (400). Đơn giá áp dụng cho một kỳ là mốc có `effectiveFrom` lớn nhất không vượt quá ngày
-         *     đầu kỳ. Quy tắc cảnh báo khung giá phí dịch vụ giống khi tạo (409
+         *     đầu kỳ, nên giá có hiệu lực giữa tháng chỉ áp dụng từ kỳ sau. Quy tắc cảnh báo khung giá phí dịch vụ giống khi tạo (409
          *     PRICE_WARNING_CONFIRMATION_REQUIRED, gửi lại với `confirmPriceWarning = true`).
          *     Khoản thu đã có phiếu thu không được xóa vật lý.
+         *     Chỉ đổi được `calculationMethod`/`vehicleType` khi khoản thu chưa lập kỳ phải nộp nào (400);
+         *     khoản `NHAP_TAY` không nhận `unitPrice` (400).
          */
         patch: operations["updateFee"];
         trace?: never;
@@ -574,7 +582,7 @@ export interface paths {
         head?: never;
         /**
          * Ngừng hoặc kích hoạt khoản thu
-         * @description US16. Khoản thu ngừng áp dụng không xuất hiện trong các kỳ lập danh sách mới; các kỳ cũ được giữ nguyên. Kích hoạt lại khoản có tên trùng khoản đang hoạt động trả 409 FEE_NAME_EXISTS.
+         * @description US16. Khoản thu ngừng áp dụng không xuất hiện trong các kỳ lập danh sách mới; các kỳ cũ được giữ nguyên. Kích hoạt lại khoản có tên trùng khoản đang hoạt động trả 409 FEE_NAME_EXISTS; loại xe đã có khoản phí gửi xe đang hoạt động trả 409 VEHICLE_FEE_EXISTS.
          */
         patch: operations["updateFeeStatus"];
         trace?: never;
@@ -647,12 +655,16 @@ export interface paths {
          * Lập danh sách phải nộp theo tháng
          * @description US17. Tạo khoản phải nộp cho mỗi hộ DANG_O (đã chuyển đến trước hoặc trong kỳ) và mỗi khoản
          *     thu bắt buộc đang hoạt động. Số tiền = làm tròn half-up (đơn giá/m² × diện tích hộ) về đồng
-         *     nguyên; đơn giá là mốc hiệu lực của kỳ, diện tích là giá trị tại thời điểm lập (cả hai được lưu
+         *     nguyên; đơn giá là mốc hiệu lực tại ngày đầu kỳ, diện tích là giá trị tại thời điểm lập (cả hai được lưu
          *     kèm khoản phải nộp). Ràng buộc duy nhất theo hộ + khoản thu + kỳ nên thao tác idempotent:
          *     gọi lại cho cùng kỳ chỉ tạo các khoản còn thiếu (ví dụ hộ chuyển đến sau lần lập trước) và
          *     đếm các khoản đã có vào `skippedCount`; không trả lỗi trùng. Quy tắc mặc định trong User Story
          *     là hộ chuyển đến giữa tháng tính đủ tháng; cần được BQT xác nhận trước khi áp dụng chính thức.
-         *     Trả 409 NO_ACTIVE_FEE nếu không có khoản thu bắt buộc nào đang hoạt động.
+         *     US29. Khoản `THEO_SO_XE`: số tiền = đơn giá/xe × số xe cùng loại của hộ, tính xe đăng ký trước
+         *     hoặc trong kỳ và chưa hủy trước ngày đầu kỳ (gửi ngày nào trong tháng cũng tính đủ tháng); hộ
+         *     không có xe loại đó thì không có khoản phải nộp. Khoản `NHAP_TAY` không được lập ở đây mà nhập
+         *     qua /api/utility-charges.
+         *     Trả 409 NO_ACTIVE_FEE nếu không có khoản thu nào thuộc hai cách tính trên đang áp dụng trong kỳ.
          */
         post: operations["generateMonthlyDues"];
         delete?: never;
@@ -697,6 +709,87 @@ export interface paths {
          * @description US17. Tạo dữ liệu thông báo theo hộ, gồm kỳ, các khoản, số tiền và hạn nộp để hiển thị hoặc in/xuất.
          */
         post: operations["createDueNotifications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vehicles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách xe gửi
+         * @description US28. Xe đang gửi xếp trước, sau đó theo mã căn hộ.
+         */
+        get: operations["listVehicles"];
+        put?: never;
+        /**
+         * Đăng ký gửi xe
+         * @description US28. Biển số được chuẩn hóa trước khi lưu: viết hoa, chỉ giữ chữ và số
+         *     (`29a 123.45` thành `29A12345`). Một biển số chỉ được gửi ở một hộ tại một thời điểm
+         *     (409 PLATE_NUMBER_EXISTS); xe đã hủy gửi thì đăng ký lại được.
+         *     Trả 400 nếu hộ đã chuyển đi hoặc `registeredAt` trước ngày hộ chuyển đến.
+         */
+        post: operations["registerVehicle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vehicles/{vehicleId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vehicleId: components["parameters"]["VehicleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hủy gửi xe
+         * @description US28. Chỉ ghi ngày hủy, không xóa bản ghi. Tháng có ngày hủy vẫn tính đủ phí gửi xe.
+         *     Trả 400 nếu `cancelledAt` trước ngày đăng ký gửi.
+         */
+        post: operations["cancelVehicle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/utility-charges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bảng tiền thu hộ theo kỳ
+         * @description US30. Mỗi dòng là một hộ đang ở (đã chuyển đến trước hoặc trong kỳ), mỗi cột là một khoản
+         *     `NHAP_TAY` đang hoạt động hoặc đã ngừng nhưng có số liệu ở kỳ này. Phân trang theo hộ.
+         */
+        get: operations["listUtilityCharges"];
+        put?: never;
+        /**
+         * Nhập hoặc sửa tiền thu hộ
+         * @description US30. Nhập số tiền một khoản `NHAP_TAY` cho nhiều hộ trong một kỳ; hộ đã có số liệu thì được
+         *     cập nhật. Tất cả các dòng cùng thành công hoặc cùng bị hủy.
+         *     - Hộ chưa có số liệu mà `amount = 0` thì không tạo khoản phải nộp, đếm vào `unchangedCount`.
+         *     - Hộ đã nộp tiền cho khoản này thì không sửa được số tiền (409 DUE_HAS_PAYMENTS), chỉ đổi được
+         *       hạn nộp.
+         *     - Trả 400 nếu khoản thu không phải `NHAP_TAY` hoặc đã ngừng áp dụng, hộ không hợp lệ ở kỳ này,
+         *       một hộ xuất hiện hai lần, hoặc hạn nộp trước kỳ thu.
+         */
+        post: operations["saveUtilityCharges"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1328,15 +1421,29 @@ export interface components {
          * @enum {string}
          */
         FeeCategory: "SERVICE_FEE" | "OTHER";
+        /**
+         * @description Cách tính số tiền phải nộp.
+         * @enum {string}
+         */
+        CalculationMethod: "THEO_DIEN_TICH" | "THEO_SO_XE" | "NHAP_TAY";
+        /**
+         * @description XE_MAY là xe máy, O_TO là ô tô, XE_DAP là xe đạp.
+         * @enum {string}
+         */
+        VehicleType: "XE_MAY" | "O_TO" | "XE_DAP";
         Fee: {
             id: components["schemas"]["Id"];
             name: string;
             /** @enum {string} */
             type: "BAT_BUOC";
             category: components["schemas"]["FeeCategory"];
+            calculationMethod?: components["schemas"]["CalculationMethod"];
+            /** @description Chỉ có giá trị khi `calculationMethod = THEO_SO_XE`. */
+            vehicleType?: components["schemas"]["VehicleType"] | null;
+            /** @description Bằng 0 với khoản `NHAP_TAY`. */
             unitPrice: components["schemas"]["Money"];
             /** @enum {string} */
-            unit: "VND/m2/thang";
+            unit: "VND/m2/thang" | "VND/xe/thang" | "VND/ho/thang";
             /** @enum {string} */
             billingCycle: "MONTHLY";
             /**
@@ -1361,10 +1468,19 @@ export interface components {
             name: string;
             /** @enum {string} */
             type: "BAT_BUOC";
+            /** @description Nhóm khoản thu; `SERVICE_FEE` chỉ dùng với cách tính `THEO_DIEN_TICH`. */
             category: components["schemas"]["FeeCategory"];
-            unitPrice: components["schemas"]["Money"];
-            /** @enum {string} */
-            unit: "VND/m2/thang";
+            /** @description Bỏ trống thì dùng `THEO_DIEN_TICH`. */
+            calculationMethod?: components["schemas"]["CalculationMethod"];
+            /** @description Bắt buộc với `THEO_SO_XE`, không gửi với cách tính khác. */
+            vehicleType?: components["schemas"]["VehicleType"];
+            /** @description Bắt buộc, trừ khoản `NHAP_TAY` (bỏ trống hoặc 0). */
+            unitPrice?: components["schemas"]["Money"];
+            /**
+             * @description Có thể bỏ trống; nếu gửi thì phải khớp với cách tính.
+             * @enum {string}
+             */
+            unit?: "VND/m2/thang" | "VND/xe/thang" | "VND/ho/thang";
             /** @enum {string} */
             billingCycle: "MONTHLY";
             /** Format: date */
@@ -1385,6 +1501,10 @@ export interface components {
             effectiveFrom?: string;
             /** @default false */
             confirmPriceWarning: boolean;
+            /** @description Chỉ đổi được khi khoản thu chưa lập kỳ phải nộp nào. */
+            calculationMethod?: components["schemas"]["CalculationMethod"];
+            /** @description Chỉ có giá trị khi `calculationMethod = THEO_SO_XE`. */
+            vehicleType?: components["schemas"]["VehicleType"] | null;
         };
         FeeListResponse: components["schemas"]["PageInfo"] & {
             items: components["schemas"]["Fee"][];
@@ -1426,10 +1546,14 @@ export interface components {
             apartmentCode?: string;
             feeId: components["schemas"]["Id"];
             feeName?: string;
+            calculationMethod: components["schemas"]["CalculationMethod"];
             month: components["schemas"]["Month"];
-            /** @description Diện tích tại thời điểm lập (snapshot). */
+            /** @description Diện tích tại thời điểm lập (snapshot); bằng 0 nếu khoản không tính theo diện tích. */
             areaM2?: number;
+            /** @description Đơn giá tại thời điểm lập (snapshot); với khoản `NHAP_TAY` là số tiền đã nhập. */
             unitPrice?: components["schemas"]["Money"];
+            /** @description Số xe tính phí ở kỳ này; null nếu khoản không tính theo số xe. */
+            quantity: number | null;
             amountDue: components["schemas"]["Money"];
             amountPaid: components["schemas"]["Money"];
             amountRemaining: components["schemas"]["Money"];
@@ -1459,6 +1583,105 @@ export interface components {
             totalAmount?: components["schemas"]["Money"];
             /** Format: date */
             dueDate?: string | null;
+        };
+        Vehicle: {
+            id: components["schemas"]["Id"];
+            householdId: components["schemas"]["Id"];
+            apartmentCode: string;
+            /**
+             * @description Biển số đã chuẩn hóa (viết hoa, chỉ chữ và số).
+             * @example 29A12345
+             */
+            plateNumber: string;
+            vehicleType: components["schemas"]["VehicleType"];
+            /** Format: date */
+            registeredAt: string;
+            /**
+             * Format: date
+             * @description Ngày hủy gửi; null nếu đang gửi.
+             */
+            cancelledAt: string | null;
+            note: string | null;
+            /** @description true nếu xe chưa hủy gửi. */
+            active: boolean;
+        };
+        VehicleCreateRequest: {
+            householdId: components["schemas"]["Id"];
+            /**
+             * @description Sau khi chuẩn hóa phải còn từ 4 đến 20 chữ hoặc số. Áp dụng cho cả xe đạp.
+             * @example 29A-123.45
+             */
+            plateNumber: string;
+            vehicleType: components["schemas"]["VehicleType"];
+            /**
+             * Format: date
+             * @description Bỏ trống thì lấy ngày hôm nay.
+             */
+            registeredAt?: string;
+            note?: string;
+        };
+        VehicleCancelRequest: {
+            /**
+             * Format: date
+             * @description Bỏ trống thì lấy ngày hôm nay.
+             */
+            cancelledAt?: string;
+        };
+        VehicleListResponse: components["schemas"]["PageInfo"] & {
+            items: components["schemas"]["Vehicle"][];
+        };
+        UtilityFee: {
+            id: components["schemas"]["Id"];
+            name: string;
+            /** @description false nếu khoản thu đã ngừng áp dụng (không nhập thêm được). */
+            active: boolean;
+        };
+        UtilityCharge: {
+            feeId: components["schemas"]["Id"];
+            /** @description Khoản phải nộp tương ứng; null nếu chưa nhập. */
+            dueId: components["schemas"]["Id"] | null;
+            /** @description Số tiền đã nhập; null nếu chưa nhập. */
+            amount: components["schemas"]["Money"] | null;
+            amountPaid: components["schemas"]["Money"];
+            /** @description Trạng thái khoản phải nộp; null nếu chưa nhập. */
+            status: components["schemas"]["DueStatus"] | null;
+            /** @description true nếu hộ đã nộp tiền nên không sửa được số tiền. */
+            locked: boolean;
+        };
+        UtilityChargeRow: {
+            householdId: components["schemas"]["Id"];
+            apartmentCode: string;
+            headOfHouseholdName: string | null;
+            /** @description Một phần tử cho mỗi khoản trong `fees`, theo cùng thứ tự. */
+            charges: components["schemas"]["UtilityCharge"][];
+        };
+        UtilityChargeListResponse: components["schemas"]["PageInfo"] & {
+            month: components["schemas"]["Month"];
+            fees: components["schemas"]["UtilityFee"][];
+            items: components["schemas"]["UtilityChargeRow"][];
+        };
+        UtilityChargesRequest: {
+            month: components["schemas"]["Month"];
+            feeId: components["schemas"]["Id"];
+            /**
+             * Format: date
+             * @description Hạn nộp, không được trước kỳ thu. Bỏ trống thì giữ hạn nộp cũ của khoản đã có.
+             */
+            dueDate?: string;
+            /** @description Mỗi hộ chỉ xuất hiện một lần. */
+            items: {
+                householdId: components["schemas"]["Id"];
+                amount: components["schemas"]["Money"];
+            }[];
+        };
+        UtilityChargesResponse: {
+            month: components["schemas"]["Month"];
+            feeId: components["schemas"]["Id"];
+            createdCount: number;
+            updatedCount: number;
+            unchangedCount: number;
+            /** @description Các khoản phải nộp vừa tạo hoặc cập nhật. */
+            items: components["schemas"]["Due"][];
         };
         /** @enum {string} */
         ReceiptStatus: "HOP_LE" | "DA_HUY";
@@ -1689,6 +1912,7 @@ export interface components {
         DueId: components["schemas"]["Id"];
         ReceiptId: components["schemas"]["Id"];
         ContributionId: components["schemas"]["Id"];
+        VehicleId: components["schemas"]["Id"];
         /** @description Trang bắt đầu từ 1. */
         Page: number;
         PageSize: number;
@@ -2586,6 +2810,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["FeeStatus"];
+                calculationMethod?: components["schemas"]["CalculationMethod"];
                 /** @description Trang bắt đầu từ 1. */
                 page?: components["parameters"]["Page"];
                 pageSize?: components["parameters"]["PageSize"];
@@ -2634,7 +2859,7 @@ export interface operations {
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description Tên khoản thu trùng (FEE_NAME_EXISTS) hoặc cần xác nhận đơn giá ngoài khung (PRICE_WARNING_CONFIRMATION_REQUIRED). */
+            /** @description Tên khoản thu trùng (FEE_NAME_EXISTS), loại xe đã có khoản phí gửi xe (VEHICLE_FEE_EXISTS) hoặc cần xác nhận đơn giá ngoài khung (PRICE_WARNING_CONFIRMATION_REQUIRED). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2698,7 +2923,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Tên khoản thu trùng (FEE_NAME_EXISTS) hoặc cần xác nhận đơn giá ngoài khung (PRICE_WARNING_CONFIRMATION_REQUIRED). */
+            /** @description Tên khoản thu trùng (FEE_NAME_EXISTS), loại xe đã có khoản phí gửi xe (VEHICLE_FEE_EXISTS) hoặc cần xác nhận đơn giá ngoài khung (PRICE_WARNING_CONFIRMATION_REQUIRED). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2764,7 +2989,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Tên khoản thu trùng với khoản đang hoạt động (code FEE_NAME_EXISTS). */
+            /** @description Tên khoản thu trùng với khoản đang hoạt động (FEE_NAME_EXISTS) hoặc loại xe đã có khoản phí gửi xe đang hoạt động (VEHICLE_FEE_EXISTS). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2862,6 +3087,8 @@ export interface operations {
                 fromMonth?: components["schemas"]["Month"];
                 toMonth?: components["schemas"]["Month"];
                 householdId?: components["schemas"]["Id"];
+                /** @description Chỉ xem một khoản thu. */
+                feeId?: components["schemas"]["Id"];
                 status?: components["schemas"]["DueStatus"];
                 outstandingOnly?: boolean;
                 /** @description Trang bắt đầu từ 1. */
@@ -2999,6 +3226,192 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listVehicles: {
+        parameters: {
+            query?: {
+                householdId?: components["schemas"]["Id"];
+                /** @description true là xe đang gửi, false là xe đã hủy gửi; bỏ trống để xem tất cả. */
+                active?: boolean;
+                vehicleType?: components["schemas"]["VehicleType"];
+                /** @description Tìm theo một phần biển số; không phân biệt hoa thường, dấu cách, dấu chấm, gạch ngang. */
+                plateNumber?: string;
+                /** @description Trang bắt đầu từ 1. */
+                page?: components["parameters"]["Page"];
+                pageSize?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Danh sách xe. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehicleListResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    registerVehicle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VehicleCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Xe đã được đăng ký gửi. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vehicle"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Biển số đang được đăng ký gửi (code PLATE_NUMBER_EXISTS). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelVehicle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vehicleId: components["parameters"]["VehicleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VehicleCancelRequest"];
+            };
+        };
+        responses: {
+            /** @description Xe đã được hủy gửi. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vehicle"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Xe đã được hủy gửi trước đó (code VEHICLE_ALREADY_CANCELLED). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listUtilityCharges: {
+        parameters: {
+            query: {
+                /** @description Kỳ thu (YYYY-MM). */
+                month: components["schemas"]["Month"];
+                /** @description Tìm theo một phần mã căn hộ, không phân biệt hoa thường. */
+                apartmentCode?: string;
+                /** @description Trang bắt đầu từ 1. */
+                page?: components["parameters"]["Page"];
+                pageSize?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bảng tiền thu hộ của kỳ. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UtilityChargeListResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    saveUtilityCharges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UtilityChargesRequest"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu, không có khoản phải nộp mới (`createdCount = 0`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UtilityChargesResponse"];
+                };
+            };
+            /** @description Đã lưu, có ít nhất một khoản phải nộp mới. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UtilityChargesResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Hộ đã nộp tiền cho khoản này (code DUE_HAS_PAYMENTS); `details.apartmentCode` là mã căn. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listReceipts: {
