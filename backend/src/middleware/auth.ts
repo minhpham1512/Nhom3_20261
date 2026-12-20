@@ -9,8 +9,8 @@ import {
   setSessionCookie,
 } from "../lib/session.js";
 
-export type Role = "ADMIN" | "KE_TOAN" | "CAN_BO_CU_DAN" | "TRUONG_BQT";
-const ROLES: Role[] = ["ADMIN", "KE_TOAN", "CAN_BO_CU_DAN", "TRUONG_BQT"];
+export type Role = "ADMIN" | "KE_TOAN" | "CAN_BO_CU_DAN" | "TRUONG_BQT" | "CU_DAN";
+const ROLES: Role[] = ["ADMIN", "KE_TOAN", "CAN_BO_CU_DAN", "TRUONG_BQT", "CU_DAN"];
 
 declare module "express-serve-static-core" {
   interface Request {

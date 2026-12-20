@@ -3,6 +3,7 @@ import { useAuth } from '../auth/useAuth'
 import { AccountantDashboard } from './AccountantDashboard'
 import { AdminDashboard } from './AdminDashboard'
 import { BoardDashboard } from './BoardDashboard'
+import { ResidentHomePage } from '../resident/ResidentHomePage'
 import { ResidentOfficerDashboard } from './ResidentOfficerDashboard'
 
 /**
@@ -19,6 +20,8 @@ export const DashboardPage: React.FC = () => {
       return <ResidentOfficerDashboard />
     case 'TRUONG_BQT':
       return <BoardDashboard />
+    case 'CU_DAN':
+      return <ResidentHomePage />
     case 'KE_TOAN':
     default:
       return <AccountantDashboard />

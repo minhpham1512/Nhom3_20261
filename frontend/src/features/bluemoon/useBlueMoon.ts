@@ -9,7 +9,7 @@ import type {
   SeedReceipt,
   SeedReceiptItem,
 } from './seed'
-import type { UserRole } from '@shared'
+import type { CalculationMethod, UserRole, VehicleType } from '@shared'
 import type { HouseholdTotals, SectionState } from './liveData'
 
 export interface ComputedDueItem {
@@ -155,6 +155,9 @@ export interface BlueMoonContextValue {
     name: string
     unitPrice: number
     confirmPriceWarning?: boolean
+    /** Chỉ dùng khi tạo mới. */
+    calculationMethod?: CalculationMethod
+    vehicleType?: VehicleType
   }) => Promise<'saved' | 'confirm' | 'error'>
   recordDonation: (params: { campaignIndex: number; apartmentCode: string; amount: number }) => void
   createCampaign: (params: { name: string; endDate: string }) => Promise<void>
@@ -166,6 +169,15 @@ export interface BlueMoonContextValue {
     username: string
     role: UserRole
     password: string
+    /** Mã căn hộ, bắt buộc với vai trò CU_DAN. */
+    apartmentCode?: string
+  }) => Promise<boolean>
+  /** true nếu đã đổi, false nếu lỗi (đã báo). */
+  changeAccountRole: (params: {
+    id: number
+    username: string
+    role: UserRole
+    apartmentCode: string
   }) => Promise<boolean>
   isAccountEnabled: (username: string) => boolean
 }

@@ -83,6 +83,8 @@ export interface SeedAccount {
   lockedUntil: string | null
   lastLogin: string
   mustChangePassword: boolean
+  /** Căn hộ gắn với tài khoản cư dân. */
+  apartmentCode?: string | null
 }
 
 export interface SeedAuditEntry {
@@ -564,4 +566,5 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   KE_TOAN: 'Kế toán',
   CAN_BO_CU_DAN: 'Cán bộ cư dân',
   TRUONG_BQT: 'Trưởng BQT',
+  CU_DAN: 'Cư dân / người thuê',
 }

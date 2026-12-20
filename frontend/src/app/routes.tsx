@@ -1,15 +1,18 @@
 import type { ComponentType, ReactNode } from 'react'
 import {
   BookOpen,
+  Car,
   ChartColumn,
   HeartHandshake,
   LayoutDashboard,
   ListChecks,
   Receipt,
+  ReceiptText,
   ScrollText,
   ShieldCheck,
   Users,
   Wallet,
+  Zap,
 } from 'lucide-react'
 import type { UserRole } from '@shared'
 import { lazyPage } from './lazyPage'
@@ -25,6 +28,8 @@ export interface AppRoute {
   roles?: UserRole[]
   /** Trang chỉ có ở chế độ demo (chưa nối API): ẩn khỏi menu khi đăng nhập thật. */
   demoOnly?: boolean
+  /** Trang chỉ chạy với API: ẩn khỏi menu ở chế độ demo. */
+  liveOnly?: boolean
   element: ReactNode
 }
 
@@ -34,6 +39,14 @@ export const appRoutes: AppRoute[] = [
     title: 'Tổng quan',
     icon: LayoutDashboard,
     element: lazyPage(() => import('../features/dashboard/DashboardPage'), 'DashboardPage'),
+  },
+  {
+    path: '/my-payments',
+    title: 'Phí & phiếu thu',
+    icon: ReceiptText,
+    // Khớp backend: /api/my-household/* chỉ cho CU_DAN
+    roles: ['CU_DAN'],
+    element: lazyPage(() => import('../features/resident/ResidentPaymentsPage'), 'ResidentPaymentsPage'),
   },
   {
     path: '/ledger',
@@ -71,6 +84,15 @@ export const appRoutes: AppRoute[] = [
     element: lazyPage(() => import('../features/fees/FeesPage'), 'FeesPage'),
   },
   {
+    path: '/utility-charges',
+    title: 'Điện, nước, internet',
+    icon: Zap,
+    category: 'THU PHÍ & TÀI CHÍNH',
+    roles: ['ADMIN', 'KE_TOAN', 'TRUONG_BQT'],
+    liveOnly: true,
+    element: lazyPage(() => import('../features/utilities/UtilityChargesPage'), 'UtilityChargesPage'),
+  },
+  {
     path: '/campaigns',
     title: 'Đợt đóng góp',
     icon: HeartHandshake,
@@ -85,6 +107,15 @@ export const appRoutes: AppRoute[] = [
     category: 'VẬN HÀNH & DỮ LIỆU',
     roles: ['ADMIN', 'KE_TOAN', 'CAN_BO_CU_DAN', 'TRUONG_BQT'],
     element: lazyPage(() => import('../features/households/HouseholdsPage'), 'HouseholdsPage'),
+  },
+  {
+    path: '/vehicles',
+    title: 'Gửi xe',
+    icon: Car,
+    category: 'VẬN HÀNH & DỮ LIỆU',
+    roles: ['ADMIN', 'KE_TOAN', 'CAN_BO_CU_DAN', 'TRUONG_BQT'],
+    liveOnly: true,
+    element: lazyPage(() => import('../features/vehicles/VehiclesPage'), 'VehiclesPage'),
   },
   {
     path: '/reports',

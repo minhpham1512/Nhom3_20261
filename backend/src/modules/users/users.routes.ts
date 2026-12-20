@@ -30,8 +30,7 @@ usersRouter.get("/:userId", adminOnly, async (req, res) => {
 
 usersRouter.patch("/:userId/role", adminOnly, async (req, res) => {
   const id = parse(idParam, req.params.userId, "userId");
-  const { role } = parse(updateUserRoleBody, req.body);
-  res.json(await users.updateUserRole(id, role, req.user!.id));
+  res.json(await users.updateUserRole(id, parse(updateUserRoleBody, req.body), req.user!.id));
 });
 
 usersRouter.patch("/:userId/status", adminOnly, async (req, res) => {

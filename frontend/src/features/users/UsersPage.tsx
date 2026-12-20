@@ -1,17 +1,22 @@
-import React from 'react'
+import React, { useState } from 'react'
+import { useAuth } from '../auth/useAuth'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
 import { ROLE_LABELS } from '../bluemoon/seed'
+import { ChangeRoleDrawer } from './ChangeRoleDrawer'
 import { PageHeader, SectionNotice, StatusBadge } from '../../components/BlueMoonUI'
 
 export const UsersPage: React.FC = () => {
   const { accounts, toggleAccount, resetAccountPassword, openAccountDrawer, liveMode, liveStatus } =
     useBlueMoon()
+  const { user } = useAuth()
+  const [roleTargetId, setRoleTargetId] = useState<number | null>(null)
+  const roleTarget = accounts.find((a) => a.id === roleTargetId)
 
   return (
     <>
       <PageHeader
         title="Tài khoản"
-        subtitle="Thành viên Ban quản trị và quyền theo vai trò"
+        subtitle="Thành viên Ban quản trị, cư dân và quyền theo vai trò"
         actions={[
           {
             label: 'Thêm tài khoản',
@@ -82,6 +87,9 @@ export const UsersPage: React.FC = () => {
                     </td>
                     <td className="border-t border-[var(--line-row)] px-[16px] text-[14px] text-[var(--text-primary)]">
                       {ROLE_LABELS[a.role]}
+                      {a.apartmentCode && (
+                        <span className="block text-[12px] text-[var(--text-secondary)]">Căn {a.apartmentCode}</span>
+                      )}
                     </td>
                     <td className="border-t border-[var(--line-row)] px-[16px] text-[13px] text-[var(--text-secondary-strong)]">
                       {a.lastLogin}
@@ -110,7 +118,18 @@ export const UsersPage: React.FC = () => {
                         />
                       </button>
                     </td>
-                    <td className="border-t border-[var(--line-row)] px-[16px] text-right">
+                    <td className="border-t border-[var(--line-row)] px-[16px] text-right whitespace-nowrap">
+                      {/* Admin không được tự đổi vai trò của mình (backend trả 409) */}
+                      {a.id !== user?.id && (
+                        <button
+                          type="button"
+                          aria-label={`Đổi vai trò ${a.username}`}
+                          onClick={() => setRoleTargetId(a.id)}
+                          className="mr-[8px] h-[30px] rounded-[8px] border border-[var(--line-input)] bg-[var(--bg-surface)] px-[12px] text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-button-hover)]"
+                        >
+                          Đổi vai trò
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => resetAccountPassword(a.username)}
@@ -133,6 +152,9 @@ export const UsersPage: React.FC = () => {
           />
         )}
       </section>
+      {roleTarget && (
+        <ChangeRoleDrawer key={roleTarget.id} account={roleTarget} onClose={() => setRoleTargetId(null)} />
+      )}
       {/* Nhật ký thao tác đã chuyển sang trang riêng /audit-logs (chỉ Trưởng BQT). */}
     </>
   )

@@ -67,6 +67,8 @@ tags:
   description: Đăng nhập, đăng xuất, thông tin cá nhân và đổi mật khẩu.
 - name: Users
   description: Tạo tài khoản, quản lý vai trò, trạng thái và đặt lại mật khẩu.
+- name: My Household
+  description: Cổng cư dân, chỉ đọc; luôn là hộ gắn với tài khoản đang đăng nhập.
 - name: Audit Logs
   description: Nhật ký thao tác phục vụ truy vết.
 - name: Households
@@ -219,11 +221,13 @@ paths:
       tags:
       - Users
       operationId: createUser
-      summary: Tạo tài khoản thành viên BQT
+      summary: Tạo tài khoản thành viên BQT hoặc cư dân
       description: |
         US01. Chỉ Admin được tạo tài khoản. Tên đăng nhập phải duy nhất;
         mật khẩu tối thiểu 8 ký tự, có cả chữ và số. Mật khẩu phải được băm
         trước khi lưu, không trả mật khẩu hoặc giá trị hash trong response.
+        Tài khoản `CU_DAN` bắt buộc có `householdId` của một hộ đang ở; vai trò khác không được gửi
+        trường này (400).
       x-user-stories:
       - US01
       x-roles:
@@ -293,6 +297,7 @@ paths:
         US05. Mọi phiên của tài khoản bị xóa ngay, người dùng phải đăng nhập lại và vai trò mới
         được áp dụng từ phiên mới; API phải kiểm tra quyền ở backend. Admin không được tự đổi vai
         trò của chính mình và không được hạ quyền Admin cuối cùng (409).
+        Chuyển sang `CU_DAN` phải kèm `householdId`; chuyển sang vai trò khác thì bỏ gắn hộ.
       x-user-stories:
       - US05
       x-roles:
@@ -309,6 +314,9 @@ paths:
               properties:
                 role:
                   $ref: '#/components/schemas/UserRole'
+                householdId:
+                  $ref: '#/components/schemas/Id'
+                  description: Bắt buộc khi `role = CU_DAN`, không gửi với vai trò khác.
       responses:
         '200':
           description: Vai trò đã được cập nhật.
@@ -513,6 +521,81 @@ paths:
                       message: Mật khẩu hiện tại không đúng.
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/my-household:
+    get:
+      tags:
+      - My Household
+      operationId: getMyHousehold
+      summary: Thông tin hộ của tôi
+      description: Căn hộ, người đang ở và xe đang gửi. Không trả CCCD và ngày sinh.
+      x-roles:
+      - CU_DAN
+      responses:
+        '200':
+          description: Thông tin hộ của tôi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyHousehold'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/my-household/dues:
+    get:
+      tags:
+      - My Household
+      operationId: listMyDues
+      summary: Khoản phải nộp của hộ tôi
+      description: Kỳ mới trước; với `outstandingOnly=true` chỉ trả khoản còn nợ, kỳ cũ trước.
+      x-roles:
+      - CU_DAN
+      parameters:
+      - name: outstandingOnly
+        in: query
+        schema:
+          type: boolean
+          default: false
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Khoản phải nộp của hộ tôi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DueListResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/my-household/receipts:
+    get:
+      tags:
+      - My Household
+      operationId: listMyReceipts
+      summary: Phiếu thu của hộ tôi
+      description: Phiếu mới trước, gồm cả phiếu đã hủy.
+      x-roles:
+      - CU_DAN
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Phiếu thu của hộ tôi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptListResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/audit-logs:
     get:
       tags:
@@ -2825,7 +2908,8 @@ components:
       - KE_TOAN
       - CAN_BO_CU_DAN
       - TRUONG_BQT
-      description: Admin, Kế toán, Cán bộ quản lý cư dân, Trưởng BQT.
+      - CU_DAN
+      description: Admin, Kế toán, Cán bộ quản lý cư dân, Trưởng BQT, Cư dân (người thuê, chủ hộ).
     UserStatus:
       type: string
       enum:
@@ -2861,6 +2945,16 @@ components:
           format: email
         role:
           $ref: '#/components/schemas/UserRole'
+        householdId:
+          description: Hộ mà tài khoản CU_DAN được xem; null với vai trò khác.
+          oneOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        apartmentCode:
+          type:
+          - string
+          - 'null'
+          description: Mã căn của hộ ở trên.
         status:
           $ref: '#/components/schemas/UserStatus'
         lockedUntil:
@@ -2901,6 +2995,9 @@ components:
           description: Phải có ít nhất một chữ cái và một chữ số.
         role:
           $ref: '#/components/schemas/UserRole'
+        householdId:
+          $ref: '#/components/schemas/Id'
+          description: Bắt buộc khi `role = CU_DAN`, không gửi với vai trò khác.
         phone:
           type: string
         email:
@@ -3142,6 +3239,62 @@ components:
             description: Bị lược bỏ với vai trò KE_TOAN.
             items:
               $ref: '#/components/schemas/Member'
+    MyHouseholdMember:
+      type: object
+      required:
+      - id
+      - fullName
+      - relationshipToHead
+      - isHouseholdHead
+      - status
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        fullName:
+          type: string
+        relationshipToHead:
+          type: string
+        isHouseholdHead:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/MemberStatus'
+    MyHousehold:
+      type: object
+      required:
+      - id
+      - apartmentCode
+      - areaM2
+      - headOfHouseholdName
+      - moveInDate
+      - status
+      - members
+      - vehicles
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        apartmentCode:
+          type: string
+        areaM2:
+          type: number
+        headOfHouseholdName:
+          type:
+          - string
+          - 'null'
+        moveInDate:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/HouseholdStatus'
+        members:
+          type: array
+          description: Chỉ gồm người đang ở hoặc tạm vắng.
+          items:
+            $ref: '#/components/schemas/MyHouseholdMember'
+        vehicles:
+          type: array
+          description: Chỉ gồm xe đang gửi.
+          items:
+            $ref: '#/components/schemas/Vehicle'
     HouseholdListResponse:
       allOf:
       - $ref: '#/components/schemas/PageInfo'

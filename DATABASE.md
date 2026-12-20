@@ -20,8 +20,8 @@
 ## 2. Phân Nhóm Các Bảng Dữ Liệu
 
 ### Quản trị & Bảo mật (`EP01`)
-- `vai_tro`: Danh sách vai trò (`ADMIN`, `KE_TOAN`, `CAN_BO_CU_DAN`, `TRUONG_BQT`).
-- `tai_khoan`: Tài khoản thành viên BQT, bắt buộc có vai trò. Mật khẩu lưu dạng `bcrypt` hash (`NFR-002`).
+- `vai_tro`: Danh sách vai trò (`ADMIN`, `KE_TOAN`, `CAN_BO_CU_DAN`, `TRUONG_BQT`, `CU_DAN`).
+- `tai_khoan`: Tài khoản thành viên BQT và cư dân, bắt buộc có vai trò. `ho_gia_dinh_id` là hộ mà tài khoản `CU_DAN` được xem, để trống với nhân viên. Mật khẩu lưu dạng `bcrypt` hash (`NFR-002`).
   - `trang_thai`: `ACTIVE` | `INACTIVE` (Admin bật/tắt tài khoản).
   - Khóa tạm khi sai mật khẩu (`US02`) do `so_lan_sai_mat_khau` và `khoa_den_thoi_gian` quyết định, không dùng trạng thái riêng.
 - `nhat_ky_thao_tac`: Audit Log lưu lại mọi hành vi `INSERT/UPDATE/DELETE` dưới dạng `JSONB` (`US06`, `NFR-005`). `tai_khoan_id` để trống với thao tác do hệ thống tự chạy.

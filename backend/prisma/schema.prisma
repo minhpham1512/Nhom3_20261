@@ -33,6 +33,8 @@ model TaiKhoan {
   soDienThoai        String?            @map("so_dien_thoai") @db.VarChar(15)
   email              String?            @db.VarChar(100)
   vaiTroId           Int                @map("vai_tro_id")
+  // Chỉ có giá trị với vai trò CU_DAN: hộ mà tài khoản được xem
+  hoGiaDinhId        Int?               @map("ho_gia_dinh_id")
   trangThai          String             @default("ACTIVE") @map("trang_thai") @db.VarChar(20)
   buocDoiMatKhau     Boolean            @default(false) @map("buoc_doi_mat_khau")
   soLanSaiMatKhau    Int                @default(0) @map("so_lan_sai_mat_khau")
@@ -44,7 +46,9 @@ model TaiKhoan {
   donGiaDaTao        LichSuDonGia[]
   phienDangNhap      PhienDangNhap[]
   vaiTro             VaiTro             @relation(fields: [vaiTroId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  hoGiaDinh          HoGiaDinh?         @relation(fields: [hoGiaDinhId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
+  @@index([hoGiaDinhId], map: "idx_tai_khoan_ho")
   @@map("tai_khoan")
 }
 
@@ -104,6 +108,7 @@ model HoGiaDinh {
   phiPhaiNop    PhiPhaiNop[]
   phieuThu      PhieuThu[]
   phuongTien    PhuongTien[]
+  taiKhoan      TaiKhoan[]
 
   @@map("ho_gia_dinh")
 }

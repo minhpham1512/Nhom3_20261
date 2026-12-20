@@ -1,7 +1,9 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BILLING_MONTHS, ROLE_LABELS, type PaymentMethod } from '../features/bluemoon/seed'
-import type { UserRole } from '@shared'
+import type { CalculationMethod, UserRole, VehicleType } from '@shared'
+import { METHOD_LABEL, UNIT_LABEL } from '../features/fees/feeMethods'
+import { VEHICLE_LABEL, VEHICLE_TYPES } from '../features/vehicles/vehiclesApi'
 import {
   useBlueMoon,
   type ComputedCampaignRow,
@@ -461,6 +463,11 @@ const FeeDrawerContent: React.FC<{
   const [name, setName] = useState(initialName)
   const [priceStr, setPriceStr] = useState(initialPrice ? String(initialPrice) : '')
   const [saving, setSaving] = useState(false)
+  const editingFee = fees.find((f) => f.key === feeKey)
+  const [method, setMethod] = useState<CalculationMethod>(editingFee?.calculationMethod ?? 'THEO_DIEN_TICH')
+  const [vehicleType, setVehicleType] = useState<VehicleType>('XE_MAY')
+  const isManual = method === 'NHAP_TAY'
+  const unit = UNIT_LABEL[method]
   // Người dùng đã xác nhận vẫn dùng đơn giá ngoài khung.
   const [confirmed, setConfirmed] = useState(false)
   // Backend yêu cầu xác nhận dù form chưa thấy giá ngoài khung (khung ở backend có thể khác).
@@ -470,10 +477,10 @@ const FeeDrawerContent: React.FC<{
   const inRange = parsedPrice >= 2500 && parsedPrice <= 16500
   // Dữ liệu thật làm theo backend: khung giá chỉ áp cho phí dịch vụ, vượt khung thì cần xác nhận.
   // Khoản mới tạo ở đây là "khoản thu khác" nên không bị giới hạn khung.
-  const category = isNew ? 'OTHER' : fees.find((f) => f.key === feeKey)?.category
+  const category = isNew ? 'OTHER' : editingFee?.category
   const rangeApplies = !liveMode || category === 'SERVICE_FEE'
   const needsConfirm = liveMode && ((rangeApplies && parsedPrice > 0 && !inRange) || serverAsksConfirm)
-  const priceOk = liveMode ? parsedPrice > 0 && (!needsConfirm || confirmed) : inRange
+  const priceOk = isManual || (liveMode ? parsedPrice > 0 && (!needsConfirm || confirmed) : inRange)
   const nameOk = !isNew || name.trim().length > 1
   const canSave = priceOk && nameOk && !saving
 
@@ -492,6 +499,8 @@ const FeeDrawerContent: React.FC<{
         name,
         unitPrice: parsedPrice,
         confirmPriceWarning: needsConfirm && confirmed,
+        calculationMethod: method,
+        vehicleType: method === 'THEO_SO_XE' ? vehicleType : undefined,
       })
       if (result === 'confirm') {
         setServerAsksConfirm(true)
@@ -505,7 +514,7 @@ const FeeDrawerContent: React.FC<{
   const priceHint = !priceStr
     ? rangeApplies
       ? 'Khung cho phép 2.500 – 16.500 đ/m².'
-      : 'Nhập đơn giá theo đ/m².'
+      : `Nhập đơn giá theo ${unit}.`
     : liveMode
       ? parsedPrice <= 0
         ? 'Đơn giá phải lớn hơn 0.'
@@ -513,7 +522,7 @@ const FeeDrawerContent: React.FC<{
           ? 'Đơn giá phí dịch vụ nằm ngoài khung 2.500 – 16.500 đ/m². Kiểm tra lại hoặc xác nhận bên dưới.'
           : rangeApplies
             ? 'Khung cho phép 2.500 – 16.500 đ/m².'
-            : 'Nhập đơn giá theo đ/m².'
+            : `Nhập đơn giá theo ${unit}.`
       : inRange
         ? 'Khung cho phép 2.500 – 16.500 đ/m².'
         : 'Đơn giá phải trong khung 2.500 – 16.500 đ/m².'
@@ -539,14 +548,52 @@ const FeeDrawerContent: React.FC<{
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="ví dụ: Phí gửi xe"
+              placeholder="ví dụ: Phí gửi xe máy"
               className="h-[38px] rounded-[10px] border border-[var(--line-input)] bg-transparent px-[12px] text-[14px] font-normal text-[var(--text-primary)]"
             />
           </label>
         )}
 
+        {isNew && liveMode && (
+          <label className={LABEL_CLASS}>
+            Cách tính
+            <select
+              value={method}
+              onChange={(e) => {
+                setMethod(e.target.value as CalculationMethod)
+                changePrice('')
+              }}
+              className={INPUT_CLASS}
+            >
+              {(Object.keys(METHOD_LABEL) as CalculationMethod[]).map((m) => (
+                <option key={m} value={m}>
+                  {METHOD_LABEL[m]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {isNew && method === 'THEO_SO_XE' && (
+          <label className={LABEL_CLASS}>
+            Loại xe
+            <select
+              value={vehicleType}
+              onChange={(e) => setVehicleType(e.target.value as VehicleType)}
+              className={INPUT_CLASS}
+            >
+              {VEHICLE_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {VEHICLE_LABEL[t]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {!isManual && (
         <label className="flex flex-col gap-[6px] text-[13px] font-semibold text-[var(--text-primary)]">
-          Đơn giá (đ/m²)
+          Đơn giá ({unit})
           <input
             type="text"
             inputMode="numeric"
@@ -574,6 +621,7 @@ const FeeDrawerContent: React.FC<{
             {priceHint}
           </span>
         </label>
+        )}
 
         {needsConfirm && parsedPrice > 0 && (
           <label className="flex items-start gap-[10px] rounded-[10px] border border-[var(--warning-text)] px-[14px] py-[12px] text-[13px] leading-[19px] text-[var(--text-primary)]">
@@ -590,9 +638,11 @@ const FeeDrawerContent: React.FC<{
         )}
 
         <div className="rounded-[10px] bg-[var(--bg-page)] px-[14px] py-[12px] text-[13px] leading-[19px] text-[var(--text-secondary-strong)]">
-          {liveMode
+          {isManual
+            ? 'Không có đơn giá. Sau khi lưu, nhập số tiền từng hộ ở trang Điện, nước, internet.'
+            : liveMode
             ? `Áp dụng từ kỳ ${isoToPeriod(firstDayOfNextMonthIso())}.${
-                priceOk && householdTotals
+                method === 'THEO_DIEN_TICH' && priceOk && householdTotals
                   ? ` Dự kiến mỗi kỳ: ${formatMoney(Math.round(parsedPrice * householdTotals.areaM2))} cho ${householdTotals.count} hộ đang ở.`
                   : ''
               } Kỳ đang thu giữ nguyên đơn giá cũ.`
@@ -819,18 +869,20 @@ const AccountDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const [username, setUsername] = useState('')
   const [role, setRole] = useState<UserRole>('KE_TOAN')
   const [password, setPassword] = useState('')
+  const [apartmentCode, setApartmentCode] = useState('')
   const [saving, setSaving] = useState(false)
 
+  const isResident = role === 'CU_DAN'
   // Cùng luật với backend (auth.schema.ts). Người dùng sẽ phải đổi mật khẩu này ở lần đăng nhập đầu.
   const usernameOk = /^\S{3,50}$/.test(username.trim())
   const passwordOk = password.length >= 8 && /\p{L}/u.test(password) && /\d/.test(password)
-  const ok = fullName.trim().length > 0 && usernameOk && passwordOk && !saving
+  const ok = fullName.trim().length > 0 && usernameOk && passwordOk && (!isResident || apartmentCode.trim().length > 0) && !saving
 
   const handleSubmit = async () => {
     if (!ok) return
     setSaving(true)
     try {
-      await createAccount({ fullName, username, role, password })
+      await createAccount({ fullName, username, role, password, apartmentCode: isResident ? apartmentCode : undefined })
     } finally {
       setSaving(false)
     }
@@ -869,6 +921,22 @@ const AccountDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             ))}
           </select>
         </label>
+
+        {isResident && (
+          <label className={LABEL_CLASS}>
+            Căn hộ
+            <input
+              type="text"
+              value={apartmentCode}
+              onChange={(e) => setApartmentCode(e.target.value)}
+              placeholder="ví dụ: 12A05"
+              className={INPUT_CLASS}
+            />
+            <span className="text-[12px] font-normal text-[var(--text-secondary)]">
+              Tài khoản chỉ xem được thông tin và khoản phí của hộ đang ở căn này.
+            </span>
+          </label>
+        )}
 
         <label className={LABEL_CLASS}>
           Mật khẩu ban đầu

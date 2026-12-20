@@ -11,7 +11,7 @@ import { reportsApi } from '../reports/reportsApi'
 import { KpiStrip, PageHeader, SectionNotice, StatusBadge } from '../../components/BlueMoonUI'
 import { reveal, useReveal } from '../../lib/reveal'
 
-const ROLE_ORDER: UserRole[] = ['ADMIN', 'KE_TOAN', 'CAN_BO_CU_DAN', 'TRUONG_BQT']
+const ROLE_ORDER: UserRole[] = ['ADMIN', 'KE_TOAN', 'CAN_BO_CU_DAN', 'TRUONG_BQT', 'CU_DAN']
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 

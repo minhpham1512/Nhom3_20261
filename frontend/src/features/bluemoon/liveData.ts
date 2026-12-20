@@ -16,6 +16,7 @@ import type {
 import { api } from '../../lib/client'
 import { apiErrorMessage } from '../../lib/errors'
 import { fetchActiveHouseholdTotals } from '../households/householdsApi'
+import { VEHICLE_LABEL } from '../vehicles/vehiclesApi'
 import type { SeedAuditEntry } from './seed'
 import type { ComputedAccountRow, ComputedCampaignRow, ComputedFeeRow } from './useBlueMoon'
 
@@ -55,10 +56,10 @@ export function isoToPeriod(iso: string): string {
 }
 
 /** Dòng đầu trang theo ngày thật: kỳ là tháng hiện tại, hạn nộp ngày 15 của tháng đó. */
-export function currentPeriodHeader(): string {
+export function currentPeriodHeader(showDeadline = true): string {
   const d = new Date()
   const mm = pad(d.getMonth() + 1)
-  return `Kỳ ${mm}/${d.getFullYear()} · hạn nộp 15/${mm} · hôm nay ${pad(d.getDate())}/${mm}`
+  return `Kỳ ${mm}/${d.getFullYear()}${showDeadline ? ` · hạn nộp 15/${mm}` : ''} · hôm nay ${pad(d.getDate())}/${mm}`
 }
 
 function formatDateTime(iso: string): string {
@@ -70,6 +71,14 @@ export { apiErrorMessage } from '../../lib/errors'
 
 /* ---------- Chuyển dữ liệu backend về dạng các trang đang dùng ---------- */
 
+function feeDescription(fee: Fee): string {
+  if (fee.calculationMethod === 'THEO_SO_XE') {
+    return fee.vehicleType ? `Phí gửi xe · ${VEHICLE_LABEL[fee.vehicleType]}` : 'Phí gửi xe'
+  }
+  if (fee.calculationMethod === 'NHAP_TAY') return 'Thu hộ, nhập tay từng hộ'
+  return fee.category === 'SERVICE_FEE' ? 'Phí dịch vụ' : 'Khoản thu khác'
+}
+
 function toFeeRow(fee: Fee, prices: FeePrice[], totalAreaM2: number | null): ComputedFeeRow {
   const today = todayIso()
   // Mốc giá sớm nhất có hiệu lực sau hôm nay = giá mới của kỳ sau.
@@ -79,15 +88,16 @@ function toFeeRow(fee: Fee, prices: FeePrice[], totalAreaM2: number | null): Com
   const active = fee.status === 'HOAT_DONG'
   // Khoản mới tạo: mốc giá đầu tiên nằm ở kỳ sau, nên kỳ này chưa thu.
   const notStarted = fee.effectiveFrom > today
+  const perArea = (fee.calculationMethod ?? 'THEO_DIEN_TICH') === 'THEO_DIEN_TICH'
   return {
     ...fee,
     key: String(fee.id),
-    description: fee.category === 'SERVICE_FEE' ? 'Phí dịch vụ' : 'Khoản thu khác',
+    description: feeDescription(fee),
     // Chỉ hiện dòng "Từ kỳ ..." khi đó là giá mới thay cho giá đang áp dụng.
     nextPrice: notStarted ? undefined : upcoming?.unitPrice,
     nextPriceFrom: !notStarted && upcoming ? isoToPeriod(upcoming.effectiveFrom) : undefined,
-    // Mọi khoản bắt buộc tính theo đ/m²/tháng: đơn giá hiện hành × tổng diện tích các hộ đang ở.
-    expectedPerPeriod: active && !notStarted && totalAreaM2 !== null ? Math.round(fee.unitPrice * totalAreaM2) : null,
+    // Chỉ dự kiến được khoản theo diện tích: đơn giá hiện hành × tổng diện tích các hộ đang ở.
+    expectedPerPeriod: perArea && active && !notStarted && totalAreaM2 !== null ? Math.round(fee.unitPrice * totalAreaM2) : null,
     displayStatus: !active ? 'Ngừng áp dụng' : notStarted ? `Áp dụng từ ${isoToPeriod(fee.effectiveFrom)}` : 'Đang áp dụng',
     statusTone: !active ? 'neutral' : notStarted ? 'info' : 'success',
   }
@@ -148,6 +158,7 @@ function toAccountRow(u: User): ComputedAccountRow {
     // Backend chưa lưu thời điểm đăng nhập gần nhất.
     lastLogin: '—',
     mustChangePassword: u.mustChangePassword,
+    apartmentCode: u.apartmentCode,
     enabled,
     effectiveStatus,
     statusLabel:

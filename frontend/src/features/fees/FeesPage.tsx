@@ -2,6 +2,7 @@ import React from 'react'
 import { useAuth } from '../auth/useAuth'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
 import { formatMoney } from '../bluemoon/format'
+import { UNIT_LABEL } from './feeMethods'
 import { PageHeader, SectionNotice, StatusBadge } from '../../components/BlueMoonUI'
 
 export const FeesPage: React.FC = () => {
@@ -14,7 +15,7 @@ export const FeesPage: React.FC = () => {
     <>
       <PageHeader
         title="Khoản thu"
-        subtitle="Khoản bắt buộc tính theo đơn giá × m²"
+        subtitle="Khoản bắt buộc tính theo diện tích, theo số xe hoặc nhập tay từng hộ"
         actions={
           canWrite
             ? [
@@ -69,7 +70,9 @@ export const FeesPage: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {fees.map((f) => (
+              {fees.map((f) => {
+                const method = f.calculationMethod ?? 'THEO_DIEN_TICH'
+                return (
                 <tr key={f.key}>
                   <td className="border-t border-[var(--line-row)] px-[16px] py-[12px]">
                     <b className="text-[14px] font-semibold text-[var(--text-primary)]">{f.name}</b>
@@ -81,13 +84,17 @@ export const FeesPage: React.FC = () => {
                   </td>
                   <td className="border-t border-[var(--line-row)] px-[16px] text-right whitespace-nowrap">
                     <b className="text-[14px] font-semibold text-[var(--text-primary)] tabular-nums">
-                      {f.unitPrice > 0 ? `${formatMoney(f.unitPrice)}/m²` : 'Tùy tâm'}
+                      {method === 'NHAP_TAY'
+                        ? 'Theo từng hộ'
+                        : f.unitPrice > 0
+                          ? `${f.unitPrice.toLocaleString('vi-VN')} ${UNIT_LABEL[method]}`
+                          : 'Tùy tâm'}
                     </b>
                     {f.nextPrice !== undefined && (
                       <>
                         <br />
                         <span className="text-[12px] text-[var(--primary-text)] tabular-nums">
-                          Từ {f.nextPriceFrom ?? '12/2026'}: {formatMoney(f.nextPrice)}/m²
+                          Từ {f.nextPriceFrom ?? '12/2026'}: {f.nextPrice.toLocaleString('vi-VN')} {UNIT_LABEL[method]}
                         </span>
                       </>
                     )}
@@ -99,7 +106,7 @@ export const FeesPage: React.FC = () => {
                     <StatusBadge tone={f.statusTone}>{f.displayStatus}</StatusBadge>
                   </td>
                   <td className="border-t border-[var(--line-row)] px-[16px] text-right">
-                    {canWrite && (
+                    {canWrite && method !== 'NHAP_TAY' && (
                     <button
                       type="button"
                       aria-label={`Sửa ${f.name}`}
@@ -117,7 +124,8 @@ export const FeesPage: React.FC = () => {
                     )}
                   </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         </div>
