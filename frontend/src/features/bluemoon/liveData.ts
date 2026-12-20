@@ -55,13 +55,6 @@ export function isoToPeriod(iso: string): string {
   return `${m}/${y}`
 }
 
-/** Dòng đầu trang theo ngày thật: kỳ là tháng hiện tại, hạn nộp ngày 15 của tháng đó. */
-export function currentPeriodHeader(showDeadline = true): string {
-  const d = new Date()
-  const mm = pad(d.getMonth() + 1)
-  return `Kỳ ${mm}/${d.getFullYear()}${showDeadline ? ` · hạn nộp 15/${mm}` : ''} · hôm nay ${pad(d.getDate())}/${mm}`
-}
-
 function formatDateTime(iso: string): string {
   const d = new Date(iso)
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
