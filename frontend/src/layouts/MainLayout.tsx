@@ -35,7 +35,7 @@ export const MainLayout: React.FC = () => {
   const onSearchPage = pathname === '/search'
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
-  const visibleRoutes = appRoutes.filter((r) => canAccess(r, user?.role) && !(liveMode && r.demoOnly))
+  const visibleRoutes = appRoutes.filter((r) => canAccess(r, user?.role) && !(liveMode ? r.demoOnly : r.liveOnly))
   const grouped = GROUP_ORDER.map((header) => ({
     header,
     items: visibleRoutes.filter((r) => r.category === header),
@@ -218,12 +218,13 @@ export const MainLayout: React.FC = () => {
 
             <span className="hidden items-center gap-[8px] text-[13px] text-[var(--text-secondary)] md:flex">
               <span className="h-[8px] w-[8px] shrink-0 rounded-full bg-[#1A4EBA]" />
-              {/* Dữ liệu thật dùng ngày máy; chế độ demo giữ ngày giả của dữ liệu mẫu. */}
-              <span>{liveMode ? currentPeriodHeader() : 'Kỳ 11/2026 · hạn nộp 15/11 · hôm nay 16/11'}</span>
+              {/* Cư dân xem hạn nộp riêng của từng khoản, không hiện hạn chung. Dữ liệu thật dùng ngày máy; chế độ demo giữ ngày giả của dữ liệu mẫu. */}
+              <span>{liveMode ? currentPeriodHeader(user?.role !== 'CU_DAN') : 'Kỳ 11/2026 · hạn nộp 15/11 · hôm nay 16/11'}</span>
             </span>
           </div>
 
-          {!onSearchPage && <GlobalSearchBox />}
+          {/* Cư dân không được tra cứu hộ khác */}
+          {!onSearchPage && user?.role !== 'CU_DAN' && <GlobalSearchBox />}
 
           {user && (
             <span className="hidden text-[12px] text-[var(--text-muted)] sm:inline">

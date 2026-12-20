@@ -64,10 +64,12 @@ export interface paths {
         get: operations["listUsers"];
         put?: never;
         /**
-         * Tạo tài khoản thành viên BQT
+         * Tạo tài khoản thành viên BQT hoặc cư dân
          * @description US01. Chỉ Admin được tạo tài khoản. Tên đăng nhập phải duy nhất;
          *     mật khẩu tối thiểu 8 ký tự, có cả chữ và số. Mật khẩu phải được băm
          *     trước khi lưu, không trả mật khẩu hoặc giá trị hash trong response.
+         *     Tài khoản `CU_DAN` bắt buộc có `householdId` của một hộ đang ở; vai trò khác không được gửi
+         *     trường này (400).
          */
         post: operations["createUser"];
         delete?: never;
@@ -118,6 +120,7 @@ export interface paths {
          * @description US05. Mọi phiên của tài khoản bị xóa ngay, người dùng phải đăng nhập lại và vai trò mới
          *     được áp dụng từ phiên mới; API phải kiểm tra quyền ở backend. Admin không được tự đổi vai
          *     trò của chính mình và không được hạ quyền Admin cuối cùng (409).
+         *     Chuyển sang `CU_DAN` phải kèm `householdId`; chuyển sang vai trò khác thì bỏ gắn hộ.
          */
         patch: operations["updateUserRole"];
         trace?: never;
@@ -216,6 +219,66 @@ export interface paths {
          *     giữ phiên hiện tại (cấp lại session id) và đặt `mustChangePassword = false`.
          */
         put: operations["changeMyPassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-household": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thông tin hộ của tôi
+         * @description Căn hộ, người đang ở và xe đang gửi. Không trả CCCD và ngày sinh.
+         */
+        get: operations["getMyHousehold"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-household/dues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Khoản phải nộp của hộ tôi
+         * @description Kỳ mới trước; với `outstandingOnly=true` chỉ trả khoản còn nợ, kỳ cũ trước.
+         */
+        get: operations["listMyDues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-household/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Phiếu thu của hộ tôi
+         * @description Phiếu mới trước, gồm cả phiếu đã hủy.
+         */
+        get: operations["listMyReceipts"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1145,10 +1208,10 @@ export interface components {
             total: number;
         };
         /**
-         * @description Admin, Kế toán, Cán bộ quản lý cư dân, Trưởng BQT.
+         * @description Admin, Kế toán, Cán bộ quản lý cư dân, Trưởng BQT, Cư dân (người thuê, chủ hộ).
          * @enum {string}
          */
-        UserRole: "ADMIN" | "KE_TOAN" | "CAN_BO_CU_DAN" | "TRUONG_BQT";
+        UserRole: "ADMIN" | "KE_TOAN" | "CAN_BO_CU_DAN" | "TRUONG_BQT" | "CU_DAN";
         /**
          * @description ACTIVE: đang hoạt động; INACTIVE: bị Admin vô hiệu hóa. Khóa tạm do đăng nhập sai không phải
          *     một trạng thái, xem `User.lockedUntil`.
@@ -1163,6 +1226,10 @@ export interface components {
             /** Format: email */
             email?: string | null;
             role: components["schemas"]["UserRole"];
+            /** @description Hộ mà tài khoản CU_DAN được xem; null với vai trò khác. */
+            householdId?: components["schemas"]["Id"] | null;
+            /** @description Mã căn của hộ ở trên. */
+            apartmentCode?: string | null;
             status: components["schemas"]["UserStatus"];
             /**
              * Format: date-time
@@ -1186,6 +1253,8 @@ export interface components {
              */
             password: string;
             role: components["schemas"]["UserRole"];
+            /** @description Bắt buộc khi `role = CU_DAN`, không gửi với vai trò khác. */
+            householdId?: components["schemas"]["Id"];
             phone?: string;
             /** Format: email */
             email?: string;
@@ -1288,6 +1357,26 @@ export interface components {
         HouseholdDetail: components["schemas"]["Household"] & {
             /** @description Bị lược bỏ với vai trò KE_TOAN. */
             members?: components["schemas"]["Member"][];
+        };
+        MyHouseholdMember: {
+            id: components["schemas"]["Id"];
+            fullName: string;
+            relationshipToHead: string;
+            isHouseholdHead: boolean;
+            status: components["schemas"]["MemberStatus"];
+        };
+        MyHousehold: {
+            id: components["schemas"]["Id"];
+            apartmentCode: string;
+            areaM2: number;
+            headOfHouseholdName: string | null;
+            /** Format: date */
+            moveInDate: string;
+            status: components["schemas"]["HouseholdStatus"];
+            /** @description Chỉ gồm người đang ở hoặc tạm vắng. */
+            members: components["schemas"]["MyHouseholdMember"][];
+            /** @description Chỉ gồm xe đang gửi. */
+            vehicles: components["schemas"]["Vehicle"][];
         };
         HouseholdListResponse: components["schemas"]["PageInfo"] & {
             items: components["schemas"]["Household"][];
@@ -2100,6 +2189,8 @@ export interface operations {
             content: {
                 "application/json": {
                     role: components["schemas"]["UserRole"];
+                    /** @description Bắt buộc khi `role = CU_DAN`, không gửi với vai trò khác. */
+                    householdId?: components["schemas"]["Id"];
                 };
             };
         };
@@ -2281,6 +2372,83 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getMyHousehold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thông tin hộ của tôi. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyHousehold"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listMyDues: {
+        parameters: {
+            query?: {
+                outstandingOnly?: boolean;
+                /** @description Trang bắt đầu từ 1. */
+                page?: components["parameters"]["Page"];
+                pageSize?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Khoản phải nộp của hộ tôi. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueListResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listMyReceipts: {
+        parameters: {
+            query?: {
+                /** @description Trang bắt đầu từ 1. */
+                page?: components["parameters"]["Page"];
+                pageSize?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Phiếu thu của hộ tôi. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptListResponse"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listAuditLogs: {

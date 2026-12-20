@@ -17,7 +17,12 @@ const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000; // 15 phút theo US02
 export const BCRYPT_ROUNDS = 10;
 
-export type AccountRow = Prisma.TaiKhoanGetPayload<{ include: { vaiTro: true } }>;
+/** Quan hệ cần nạp để chuyển dòng tai_khoan thành User. */
+export const accountInclude = {
+  vaiTro: true,
+  hoGiaDinh: { select: { canHo: { select: { maCanHo: true } } } },
+} as const;
+export type AccountRow = Prisma.TaiKhoanGetPayload<{ include: typeof accountInclude }>;
 
 export function toUser(row: AccountRow) {
   return {
@@ -27,6 +32,9 @@ export function toUser(row: AccountRow) {
     phone: row.soDienThoai,
     email: row.email,
     role: row.vaiTro.tenVaiTro as Role,
+    // Chỉ có với vai trò CU_DAN
+    householdId: row.hoGiaDinhId,
+    apartmentCode: row.hoGiaDinh?.canHo.maCanHo ?? null,
     status: row.trangThai as "ACTIVE" | "INACTIVE",
     lockedUntil: row.khoaDenThoiGian ? row.khoaDenThoiGian.toISOString() : null,
     mustChangePassword: row.buocDoiMatKhau,
@@ -40,7 +48,7 @@ export async function login(
 ) {
   const account = await prisma.taiKhoan.findUnique({
     where: { tenDangNhap: body.username },
-    include: { vaiTro: true },
+    include: accountInclude,
   });
 
   // Trả thông báo chung khi sai tên đăng nhập hoặc tài khoản bị vô hiệu hóa
@@ -99,7 +107,7 @@ export async function login(
       soLanSaiMatKhau: 0,
       khoaDenThoiGian: null,
     },
-    include: { vaiTro: true },
+    include: accountInclude,
   });
 
   if (previousSessionId) {
@@ -125,7 +133,7 @@ export async function logout(sessionId?: string) {
 export async function getMyProfile(userId: number) {
   const account = await prisma.taiKhoan.findUnique({
     where: { id: userId },
-    include: { vaiTro: true },
+    include: accountInclude,
   });
   if (!account) throw notFound("tài khoản");
   return toUser(account);
@@ -134,7 +142,7 @@ export async function getMyProfile(userId: number) {
 export async function updateMyProfile(userId: number, body: z.infer<typeof profileUpdateBody>) {
   const existing = await prisma.taiKhoan.findUnique({
     where: { id: userId },
-    include: { vaiTro: true },
+    include: accountInclude,
   });
   if (!existing) throw notFound("tài khoản");
 
@@ -149,7 +157,7 @@ export async function updateMyProfile(userId: number, body: z.infer<typeof profi
         soDienThoai: nextPhone,
         email: nextEmail,
       },
-      include: { vaiTro: true },
+      include: accountInclude,
     });
 
     await recordAuditLog(

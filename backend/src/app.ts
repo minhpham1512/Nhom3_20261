@@ -6,6 +6,7 @@ import { authRouter } from "./modules/auth/auth.routes.js";
 import { meRouter } from "./modules/auth/me.routes.js";
 import { campaignsRouter } from "./modules/campaigns/campaigns.routes.js";
 import { contributionsRouter } from "./modules/contributions/contributions.routes.js";
+import { myHouseholdRouter } from "./modules/my-household/my-household.routes.js";
 import { importsRouter } from "./modules/imports/imports.routes.js";
 import { duesRouter } from "./modules/dues/dues.routes.js";
 import { householdsRouter, membersRouter } from "./modules/households/households.routes.js";
@@ -53,6 +54,7 @@ app.use("/api/auth", authRouter);
 // Các route bên dưới đều bắt buộc xác thực phiên (cookie bluemoon.sid)
 app.use("/api", authenticate);
 app.use("/api/me", meRouter);
+app.use("/api/my-household", myHouseholdRouter);
 app.use("/api/users", usersRouter);
 app.use("/api/imports", importsRouter);
 app.use("/api/audit-logs", auditLogsRouter);

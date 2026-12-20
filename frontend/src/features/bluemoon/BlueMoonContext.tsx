@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { householdsApi } from '../households/householdsApi'
 import { api } from '../../lib/client'
 import { getApiErrorBody } from '../../lib/errors'
-import type { UserRole } from '@shared'
+import type { CalculationMethod, UserRole, VehicleType } from '@shared'
 import { useAuth } from '../auth/useAuth'
 import {
   BILLING_MONTHS,
@@ -25,6 +26,13 @@ import { apiErrorMessage, displayToIso, firstDayOfNextMonthIso, isoToPeriod, tod
 
 const AUDIT_TIMES = ['09:41', '09:44', '09:52', '10:03', '10:11', '10:20']
 const RECEIPT_TIMES = ['09:41', '09:48', '09:55', '10:02', '10:09', '10:16']
+
+/** Id của hộ đang ở căn có đúng mã này (không phân biệt hoa thường). */
+async function findActiveHouseholdId(apartmentCode: string): Promise<number | undefined> {
+  const code = apartmentCode.trim().toLowerCase()
+  const { items } = await householdsApi.list({ apartmentCode: code, status: 'DANG_O', pageSize: 100 })
+  return items.find((h) => h.apartmentCode.toLowerCase() === code)?.id
+}
 
 export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { user, isDemoSession } = useAuth()
@@ -465,25 +473,33 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
       name,
       unitPrice,
       confirmPriceWarning = false,
+      calculationMethod = 'THEO_DIEN_TICH',
+      vehicleType,
     }: {
       key: string | null
       name: string
       unitPrice: number
       confirmPriceWarning?: boolean
+      calculationMethod?: CalculationMethod
+      vehicleType?: VehicleType
     }): Promise<'saved' | 'confirm' | 'error'> => {
       const trimmedName = name.trim()
 
       if (liveMode) {
         // Đổi giá chỉ áp dụng từ kỳ sau. Giá phí dịch vụ ngoài khung 2.500–16.500 cần người dùng xác nhận.
-        const effectiveFrom = firstDayOfNextMonthIso()
+        // Khoản nhập tay không có giá cũ để giữ nên nhập được ngay cho kỳ này.
+        const effectiveFrom =
+          calculationMethod === 'NHAP_TAY' ? `${todayIso().slice(0, 7)}-01` : firstDayOfNextMonthIso()
         try {
           if (!key) {
             await api.post('/fees', {
               name: trimmedName,
               type: 'BAT_BUOC',
               category: 'OTHER',
-              unitPrice,
-              unit: 'VND/m2/thang',
+              calculationMethod,
+              ...(calculationMethod === 'THEO_SO_XE' ? { vehicleType } : {}),
+              // Khoản nhập tay không có đơn giá: kế toán nhập số tiền từng hộ mỗi kỳ.
+              ...(calculationMethod === 'NHAP_TAY' ? {} : { unitPrice }),
               billingCycle: 'MONTHLY',
               effectiveFrom,
               confirmPriceWarning,
@@ -616,7 +632,7 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
   )
 
   const createAccount = useCallback(
-    async (params: { fullName: string; username: string; role: UserRole; password: string }) => {
+    async (params: { fullName: string; username: string; role: UserRole; password: string; apartmentCode?: string }) => {
       const username = params.username.trim()
       if (!liveMode) {
         // Dữ liệu mẫu không có danh sách tài khoản để thêm vào.
@@ -624,8 +640,17 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
         flash('Chế độ demo không lưu tài khoản mới')
         return true
       }
+      const { apartmentCode, ...account } = params
       try {
-        await api.post('/users', { ...params, fullName: params.fullName.trim(), username })
+        let householdId: number | undefined
+        if (params.role === 'CU_DAN') {
+          householdId = await findActiveHouseholdId(apartmentCode ?? '')
+          if (householdId === undefined) {
+            flash(`Không có hộ nào đang ở căn ${apartmentCode?.trim()}.`)
+            return false
+          }
+        }
+        await api.post('/users', { ...account, fullName: params.fullName.trim(), username, householdId })
       } catch (err) {
         flash(apiErrorMessage(err, 'Không tạo được tài khoản.'))
         return false
@@ -633,6 +658,33 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
       await live.reloadAccounts()
       setDrawer(null)
       flash(`Đã tạo tài khoản ${username}. Người dùng phải đổi mật khẩu ở lần đăng nhập đầu.`)
+      return true
+    },
+    [flash, live, liveMode],
+  )
+
+  const changeAccountRole = useCallback(
+    async (params: { id: number; username: string; role: UserRole; apartmentCode: string }) => {
+      if (!liveMode) {
+        flash('Chế độ demo không đổi được vai trò')
+        return true
+      }
+      try {
+        let householdId: number | undefined
+        if (params.role === 'CU_DAN') {
+          householdId = await findActiveHouseholdId(params.apartmentCode)
+          if (householdId === undefined) {
+            flash(`Không có hộ nào đang ở căn ${params.apartmentCode.trim()}.`)
+            return false
+          }
+        }
+        await api.patch(`/users/${params.id}/role`, { role: params.role, householdId })
+      } catch (err) {
+        flash(apiErrorMessage(err, 'Không đổi được vai trò.'))
+        return false
+      }
+      await live.reloadAccounts()
+      flash(`Đã đổi vai trò của ${params.username}`)
       return true
     },
     [flash, live, liveMode],
@@ -677,6 +729,7 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
         toggleAccount,
         resetAccountPassword,
         createAccount,
+        changeAccountRole,
         isAccountEnabled,
       }}
     >

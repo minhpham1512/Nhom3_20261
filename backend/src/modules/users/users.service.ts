@@ -7,8 +7,8 @@ import { prisma } from "../../lib/db.js";
 import { AppError, notFound } from "../../lib/errors.js";
 import { deleteAllUserSessions } from "../../lib/session.js";
 import type { Role } from "../../middleware/auth.js";
-import { BCRYPT_ROUNDS, toUser } from "../auth/auth.service.js";
-import type { listUsersQuery, userCreateBody } from "./users.schema.js";
+import { BCRYPT_ROUNDS, accountInclude, toUser } from "../auth/auth.service.js";
+import type { listUsersQuery, updateUserRoleBody, userCreateBody } from "./users.schema.js";
 
 function generateTemporaryPassword(): string {
   // Đảm bảo có chữ hoa, chữ thường và chữ số (độ dài 12 ký tự)
@@ -42,6 +42,20 @@ async function countActiveAdmins(tx: Prisma.TransactionClient | typeof prisma = 
   });
 }
 
+/** Hộ gắn với tài khoản CU_DAN phải đang ở. */
+async function assertActiveHousehold(householdId: number | undefined) {
+  if (householdId === undefined) return;
+  const household = await prisma.hoGiaDinh.findUnique({
+    where: { id: householdId },
+    select: { trangThai: true },
+  });
+  if (household?.trangThai !== "DANG_O") {
+    throw new AppError(400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", {
+      fields: [{ field: "householdId", message: "Hộ không tồn tại hoặc đã chuyển đi." }],
+    });
+  }
+}
+
 export async function listUsers(q: z.infer<typeof listUsersQuery>) {
   const where: Prisma.TaiKhoanWhereInput = {
     ...(q.status ? { trangThai: q.status } : {}),
@@ -52,7 +66,7 @@ export async function listUsers(q: z.infer<typeof listUsersQuery>) {
     prisma.taiKhoan.count({ where }),
     prisma.taiKhoan.findMany({
       where,
-      include: { vaiTro: true },
+      include: accountInclude,
       orderBy: { id: "asc" },
       skip: (q.page - 1) * q.pageSize,
       take: q.pageSize,
@@ -70,7 +84,7 @@ export async function listUsers(q: z.infer<typeof listUsersQuery>) {
 export async function getUser(userId: number) {
   const row = await prisma.taiKhoan.findUnique({
     where: { id: userId },
-    include: { vaiTro: true },
+    include: accountInclude,
   });
   if (!row) throw notFound("tài khoản");
   return toUser(row);
@@ -94,6 +108,8 @@ export async function createUser(body: z.infer<typeof userCreateBody>, actorId: 
     });
   }
 
+  await assertActiveHousehold(body.householdId);
+
   const hash = await bcrypt.hash(body.password, BCRYPT_ROUNDS);
   const phone = body.phone && body.phone.length > 0 ? body.phone : null;
   const email = body.email && body.email.length > 0 ? body.email : null;
@@ -107,10 +123,11 @@ export async function createUser(body: z.infer<typeof userCreateBody>, actorId: 
         soDienThoai: phone,
         email,
         vaiTroId: roleRow.id,
+        hoGiaDinhId: body.householdId ?? null,
         trangThai: "ACTIVE",
         buocDoiMatKhau: true,
       },
-      include: { vaiTro: true },
+      include: accountInclude,
     });
 
     await recordAuditLog(
@@ -123,6 +140,7 @@ export async function createUser(body: z.infer<typeof userCreateBody>, actorId: 
           username: row.tenDangNhap,
           fullName: row.hoTen,
           role: row.vaiTro.tenVaiTro,
+          householdId: row.hoGiaDinhId,
           status: row.trangThai,
         },
       },
@@ -135,7 +153,12 @@ export async function createUser(body: z.infer<typeof userCreateBody>, actorId: 
   return toUser(created);
 }
 
-export async function updateUserRole(userId: number, nextRole: Role, actorId: number | null) {
+export async function updateUserRole(
+  userId: number,
+  body: z.infer<typeof updateUserRoleBody>,
+  actorId: number | null,
+) {
+  const nextRole: Role = body.role;
   if (actorId !== null && userId === actorId) {
     throw new AppError(
       409,
@@ -146,7 +169,7 @@ export async function updateUserRole(userId: number, nextRole: Role, actorId: nu
 
   const target = await prisma.taiKhoan.findUnique({
     where: { id: userId },
-    include: { vaiTro: true },
+    include: accountInclude,
   });
   if (!target) throw notFound("tài khoản");
 
@@ -158,6 +181,8 @@ export async function updateUserRole(userId: number, nextRole: Role, actorId: nu
       fields: [{ field: "role", message: "Vai trò không hợp lệ." }],
     });
   }
+
+  await assertActiveHousehold(body.householdId);
 
   const isDemotingActiveAdmin =
     target.vaiTro.tenVaiTro === "ADMIN" && target.trangThai === "ACTIVE" && nextRole !== "ADMIN";
@@ -175,8 +200,8 @@ export async function updateUserRole(userId: number, nextRole: Role, actorId: nu
   const updated = await prisma.$transaction(async (tx) => {
     const row = await tx.taiKhoan.update({
       where: { id: userId },
-      data: { vaiTroId: nextRoleRow.id },
-      include: { vaiTro: true },
+      data: { vaiTroId: nextRoleRow.id, hoGiaDinhId: body.householdId ?? null },
+      include: accountInclude,
     });
 
     await recordAuditLog(
@@ -185,8 +210,8 @@ export async function updateUserRole(userId: number, nextRole: Role, actorId: nu
         hanhDong: "UPDATE",
         tenBang: "tai_khoan",
         banGhiId: userId,
-        duLieuCu: { role: target.vaiTro.tenVaiTro },
-        duLieuMoi: { role: row.vaiTro.tenVaiTro },
+        duLieuCu: { role: target.vaiTro.tenVaiTro, householdId: target.hoGiaDinhId },
+        duLieuMoi: { role: row.vaiTro.tenVaiTro, householdId: row.hoGiaDinhId },
       },
       tx,
     );
@@ -214,7 +239,7 @@ export async function updateUserStatus(
 
   const target = await prisma.taiKhoan.findUnique({
     where: { id: userId },
-    include: { vaiTro: true },
+    include: accountInclude,
   });
   if (!target) throw notFound("tài khoản");
 
@@ -243,7 +268,7 @@ export async function updateUserStatus(
           ? { soLanSaiMatKhau: 0, khoaDenThoiGian: null }
           : {}),
       },
-      include: { vaiTro: true },
+      include: accountInclude,
     });
 
     await recordAuditLog(
