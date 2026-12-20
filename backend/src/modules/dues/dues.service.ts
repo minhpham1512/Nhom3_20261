@@ -161,8 +161,8 @@ export async function generateDues(body: z.infer<typeof generateDuesBody>, userI
   }
 
   const dueDate = body.dueDate ? parseDateOnly(body.dueDate) : null;
-  const candidates = households.flatMap((h) =>
-    feePrices.flatMap((f) => {
+  const candidates: Prisma.PhiPhaiNopCreateManyInput[] = households.flatMap((h) =>
+    feePrices.flatMap((f): Prisma.PhiPhaiNopCreateManyInput[] => {
       const base = { hoGiaDinhId: h.id, khoanThuId: f.feeId, kyThu: body.month, donGia: f.unitPrice, hanNop: dueDate };
       if (f.method === "THEO_SO_XE") {
         const count = vehicleCounts.get(`${h.id}:${f.vehicleType}`) ?? 0;
@@ -175,6 +175,7 @@ export async function generateDues(body: z.infer<typeof generateDuesBody>, userI
         {
           ...base,
           dienTich: h.canHo.dienTich,
+          soLuong: null,
           soTienPhaiNop: amount,
           // Căn diện tích 0 m² thì không phải nộp gì: coi như đã nộp đủ
           trangThai: dueStatusOf(amount, 0n),
