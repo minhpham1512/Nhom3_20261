@@ -6,7 +6,7 @@
     "postinstall": "prisma generate",
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
-    "test": "tsx --test tests/ep01-auth.test.ts",
+    "test": "tsx --test tests",
     "typecheck": "tsc --noEmit",
     "gen:import-template": "tsx scripts/make-import-template.ts",
     "db:up": "docker compose up -d --wait",
