@@ -132,10 +132,12 @@ FROM (VALUES
 JOIN ho_gia_dinh h ON h.ma_ho_khau = nk.ma_ho_khau
 ORDER BY nk.stt;
 
--- 5. Mỗi vai trò còn lại một tài khoản, mật khẩu chung: Demo@123. Tài khoản cudan xem hộ 12A05
-INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro_id, ho_gia_dinh_id)
+-- 5. Mỗi vai trò còn lại một tài khoản, mật khẩu chung: Demo@123. Tài khoản cudan gắn với chủ hộ Đỗ Anh Tuấn (căn 12A05)
+INSERT INTO tai_khoan (ten_dang_nhap, mat_khau_hash, ho_ten, vai_tro_id, ho_gia_dinh_id, nhan_khau_id)
 SELECT tk.ten_dang_nhap, crypt('Demo@123', gen_salt('bf', 10)), tk.ho_ten, vt.id,
-       (SELECT id FROM ho_gia_dinh WHERE ma_ho_khau = tk.ma_ho_khau)
+       (SELECT id FROM ho_gia_dinh WHERE ma_ho_khau = tk.ma_ho_khau),
+       (SELECT nk.id FROM nhan_khau nk JOIN ho_gia_dinh h ON h.id = nk.ho_gia_dinh_id
+        WHERE h.ma_ho_khau = tk.ma_ho_khau AND nk.ho_ten = tk.ho_ten)
 FROM (VALUES
     ('ketoan',    'Nguyễn Thị Kế Toán', 'KE_TOAN',       NULL),
     ('canbo',     'Trần Văn Cán Bộ',    'CAN_BO_CU_DAN', NULL),

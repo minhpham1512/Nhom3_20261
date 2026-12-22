@@ -34,6 +34,7 @@ export function toUser(row: AccountRow) {
     role: row.vaiTro.tenVaiTro as Role,
     // Chỉ có với vai trò CU_DAN
     householdId: row.hoGiaDinhId,
+    memberId: row.nhanKhauId,
     apartmentCode: row.hoGiaDinh?.canHo.maCanHo ?? null,
     status: row.trangThai as "ACTIVE" | "INACTIVE",
     lockedUntil: row.khoaDenThoiGian ? row.khoaDenThoiGian.toISOString() : null,

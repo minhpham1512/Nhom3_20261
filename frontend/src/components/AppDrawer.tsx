@@ -13,6 +13,7 @@ import {
 import { formatMoney } from '../features/bluemoon/format'
 import { firstDayOfNextMonthIso, isoToDisplay, isoToPeriod, todayIso } from '../features/bluemoon/liveData'
 import { DrawerShell, StatusBadge } from './BlueMoonUI'
+import { ResidentMemberPicker, type PickedResident } from '../features/users/ResidentMemberPicker'
 import { cn } from '../lib/cn'
 import { INPUT_CLASS, LABEL_CLASS } from './formStyles'
 
@@ -888,20 +889,38 @@ const AccountDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const [username, setUsername] = useState('')
   const [role, setRole] = useState<UserRole>('KE_TOAN')
   const [password, setPassword] = useState('')
-  const [apartmentCode, setApartmentCode] = useState('')
+  const [householdId, setHouseholdId] = useState<number | null>(null)
+  const [pickedMember, setPickedMember] = useState<PickedResident | null>(null)
   const [saving, setSaving] = useState(false)
 
   const isResident = role === 'CU_DAN'
   // Cùng luật với backend (auth.schema.ts). Người dùng sẽ phải đổi mật khẩu này ở lần đăng nhập đầu.
   const usernameOk = /^\S{3,50}$/.test(username.trim())
   const passwordOk = password.length >= 8 && /\p{L}/u.test(password) && /\d/.test(password)
-  const ok = fullName.trim().length > 0 && usernameOk && passwordOk && (!isResident || apartmentCode.trim().length > 0) && !saving
+  const residentOk = !isResident || (householdId !== null && pickedMember !== null)
+  const nameOk = isResident ? pickedMember !== null : fullName.trim().length > 0
+  const ok = nameOk && usernameOk && passwordOk && residentOk && !saving
+
+  const handleRoleChange = (nextRole: UserRole) => {
+    setRole(nextRole)
+    if (nextRole !== 'CU_DAN') {
+      setHouseholdId(null)
+      setPickedMember(null)
+    }
+  }
 
   const handleSubmit = async () => {
     if (!ok) return
     setSaving(true)
     try {
-      await createAccount({ fullName, username, role, password, apartmentCode: isResident ? apartmentCode : undefined })
+      await createAccount({
+        fullName: isResident ? (pickedMember?.fullName ?? '') : fullName,
+        username,
+        role,
+        password,
+        householdId: isResident ? (householdId ?? undefined) : undefined,
+        memberId: isResident ? (pickedMember?.id ?? undefined) : undefined,
+      })
     } finally {
       setSaving(false)
     }
@@ -911,28 +930,8 @@ const AccountDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     <>
       <div className="flex-1 space-y-[16px] overflow-y-auto px-[20px] pt-[18px] pb-[28px]">
         <label className={LABEL_CLASS}>
-          Họ tên
-          <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="ví dụ: Nguyễn Thu Hà" className={INPUT_CLASS} />
-        </label>
-
-        <label className={LABEL_CLASS}>
-          Tên đăng nhập
-          <input
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="ví dụ: ketoan02"
-            autoComplete="off"
-            className={INPUT_CLASS}
-          />
-          <span className={cn('text-[12px] font-normal', username && !usernameOk ? 'text-[var(--danger-text)]' : 'text-[var(--text-secondary)]')}>
-            3 – 50 ký tự, không có dấu cách.
-          </span>
-        </label>
-
-        <label className={LABEL_CLASS}>
           Vai trò
-          <select value={role} onChange={(e) => setRole(e.target.value as UserRole)} className={INPUT_CLASS}>
+          <select value={role} onChange={(e) => handleRoleChange(e.target.value as UserRole)} className={INPUT_CLASS}>
             {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
               <option key={r} value={r}>
                 {ROLE_LABELS[r]}
@@ -941,21 +940,40 @@ const AccountDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           </select>
         </label>
 
-        {isResident && (
+        {isResident ? (
+          <ResidentMemberPicker
+            householdId={householdId}
+            memberId={pickedMember?.id ?? null}
+            onChangeHousehold={setHouseholdId}
+            onChangeMember={setPickedMember}
+          />
+        ) : (
           <label className={LABEL_CLASS}>
-            Căn hộ
+            Họ tên
             <input
               type="text"
-              value={apartmentCode}
-              onChange={(e) => setApartmentCode(e.target.value)}
-              placeholder="ví dụ: 12A05"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="ví dụ: Nguyễn Thu Hà"
               className={INPUT_CLASS}
             />
-            <span className="text-[12px] font-normal text-[var(--text-secondary)]">
-              Tài khoản chỉ xem được thông tin và khoản phí của hộ đang ở căn này.
-            </span>
           </label>
         )}
+
+        <label className={LABEL_CLASS}>
+          Tên đăng nhập
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder={isResident ? 'ví dụ: cudan12a05' : 'ví dụ: ketoan02'}
+            autoComplete="off"
+            className={INPUT_CLASS}
+          />
+          <span className={cn('text-[12px] font-normal', username && !usernameOk ? 'text-[var(--danger-text)]' : 'text-[var(--text-secondary)]')}>
+            3 – 50 ký tự, không có dấu cách.
+          </span>
+        </label>
 
         <label className={LABEL_CLASS}>
           Mật khẩu ban đầu

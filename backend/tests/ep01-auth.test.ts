@@ -108,13 +108,25 @@ describe("EP01 - Quản lý tài khoản & nhật ký (users.schema & audit-logs
     );
   });
 
-  it("tài khoản CU_DAN bắt buộc gắn hộ, tài khoản nhân viên thì không được gắn", () => {
-    const base = { fullName: "Người thuê", username: "cudan01", password: "Password123" };
-    assert.equal(userCreateBody.safeParse({ ...base, role: "CU_DAN", householdId: 1 }).success, true);
+  it("tài khoản CU_DAN bắt buộc gắn cả hộ và nhân khẩu trong hộ, tài khoản nhân viên thì không được gắn", () => {
+    const base = { username: "cudan01", password: "Password123" };
+    // CU_DAN: cần cả householdId và memberId, fullName không bắt buộc (tự lấy theo nhân khẩu)
+    assert.equal(userCreateBody.safeParse({ ...base, role: "CU_DAN", householdId: 1, memberId: 10 }).success, true);
+    assert.equal(userCreateBody.safeParse({ ...base, fullName: "Đỗ Anh Tuấn", role: "CU_DAN", householdId: 1, memberId: 10 }).success, true);
+    // Thiếu householdId hoặc thiếu memberId đều bị từ chối
     assert.equal(userCreateBody.safeParse({ ...base, role: "CU_DAN" }).success, false);
-    assert.equal(userCreateBody.safeParse({ ...base, role: "KE_TOAN", householdId: 1 }).success, false);
+    assert.equal(userCreateBody.safeParse({ ...base, role: "CU_DAN", householdId: 1 }).success, false);
+    assert.equal(userCreateBody.safeParse({ ...base, role: "CU_DAN", memberId: 10 }).success, false);
+    // Vai trò nhân viên: bắt buộc có fullName, không được gửi householdId / memberId
+    assert.equal(userCreateBody.safeParse({ ...base, role: "KE_TOAN" }).success, false);
+    assert.equal(userCreateBody.safeParse({ ...base, fullName: "Kế toán", role: "KE_TOAN", householdId: 1 }).success, false);
+    assert.equal(userCreateBody.safeParse({ ...base, fullName: "Kế toán", role: "KE_TOAN", memberId: 10 }).success, false);
+    // Đổi vai trò sang CU_DAN cũng bắt buộc cả householdId và memberId
     assert.equal(updateUserRoleBody.safeParse({ role: "CU_DAN" }).success, false);
-    assert.equal(updateUserRoleBody.safeParse({ role: "CU_DAN", householdId: 1 }).success, true);
+    assert.equal(updateUserRoleBody.safeParse({ role: "CU_DAN", householdId: 1 }).success, false);
+    assert.equal(updateUserRoleBody.safeParse({ role: "CU_DAN", memberId: 10 }).success, false);
+    assert.equal(updateUserRoleBody.safeParse({ role: "CU_DAN", householdId: 1, memberId: 10 }).success, true);
+    assert.equal(updateUserRoleBody.safeParse({ role: "KE_TOAN", memberId: 10 }).success, false);
   });
 
   it("updateUserRoleBody và updateUserStatusBody chỉ nhận enum chuẩn", () => {

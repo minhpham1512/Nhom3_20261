@@ -226,8 +226,9 @@ paths:
         US01. Chỉ Admin được tạo tài khoản. Tên đăng nhập phải duy nhất;
         mật khẩu tối thiểu 8 ký tự, có cả chữ và số. Mật khẩu phải được băm
         trước khi lưu, không trả mật khẩu hoặc giá trị hash trong response.
-        Tài khoản `CU_DAN` bắt buộc có `householdId` của một hộ đang ở; vai trò khác không được gửi
-        trường này (400).
+        Tài khoản `CU_DAN` bắt buộc có `householdId` của một hộ đang ở và `memberId` của một nhân khẩu
+        đang cư trú thuộc hộ đó (họ tên tài khoản tự lấy theo nhân khẩu); vai trò khác không được gửi
+        hai trường này (400).
       x-user-stories:
       - US01
       x-roles:
@@ -297,7 +298,8 @@ paths:
         US05. Mọi phiên của tài khoản bị xóa ngay, người dùng phải đăng nhập lại và vai trò mới
         được áp dụng từ phiên mới; API phải kiểm tra quyền ở backend. Admin không được tự đổi vai
         trò của chính mình và không được hạ quyền Admin cuối cùng (409).
-        Chuyển sang `CU_DAN` phải kèm `householdId`; chuyển sang vai trò khác thì bỏ gắn hộ.
+        Chuyển sang `CU_DAN` phải kèm `householdId` và `memberId` của nhân khẩu đang cư trú thuộc hộ đó
+        (họ tên tài khoản tự đồng bộ theo nhân khẩu); chuyển sang vai trò khác thì bỏ gắn hộ và nhân khẩu.
       x-user-stories:
       - US05
       x-roles:
@@ -317,6 +319,9 @@ paths:
                 householdId:
                   $ref: '#/components/schemas/Id'
                   description: Bắt buộc khi `role = CU_DAN`, không gửi với vai trò khác.
+                memberId:
+                  $ref: '#/components/schemas/Id'
+                  description: Bắt buộc khi `role = CU_DAN` (nhân khẩu đang cư trú thuộc `householdId`), không gửi với vai trò khác.
       responses:
         '200':
           description: Vai trò đã được cập nhật.
@@ -2992,6 +2997,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/Id'
           - type: 'null'
+        memberId:
+          description: Nhân khẩu trong hộ mà tài khoản CU_DAN đại diện; null với vai trò khác.
+          oneOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
         apartmentCode:
           type:
           - string
@@ -3019,7 +3029,6 @@ components:
       type: object
       additionalProperties: false
       required:
-      - fullName
       - username
       - password
       - role
@@ -3027,6 +3036,7 @@ components:
         fullName:
           type: string
           minLength: 1
+          description: Bắt buộc với các vai trò nhân viên; với `role = CU_DAN` họ tên được lấy tự động theo nhân khẩu đã chọn.
         username:
           type: string
           minLength: 3
@@ -3040,6 +3050,9 @@ components:
         householdId:
           $ref: '#/components/schemas/Id'
           description: Bắt buộc khi `role = CU_DAN`, không gửi với vai trò khác.
+        memberId:
+          $ref: '#/components/schemas/Id'
+          description: Bắt buộc khi `role = CU_DAN` (nhân khẩu đang cư trú thuộc `householdId`), không gửi với vai trò khác.
         phone:
           type: string
         email:

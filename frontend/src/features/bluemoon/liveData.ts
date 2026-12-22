@@ -151,6 +151,8 @@ function toAccountRow(u: User): ComputedAccountRow {
     // Backend chưa lưu thời điểm đăng nhập gần nhất.
     lastLogin: '—',
     mustChangePassword: u.mustChangePassword,
+    householdId: u.householdId ?? null,
+    memberId: u.memberId ?? null,
     apartmentCode: u.apartmentCode,
     enabled,
     effectiveStatus,

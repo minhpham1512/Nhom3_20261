@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { householdsApi } from '../households/householdsApi'
 import { api } from '../../lib/client'
 import { getApiErrorBody } from '../../lib/errors'
 import type { CalculationMethod, UserRole, VehicleType } from '@shared'
@@ -26,13 +25,6 @@ import { apiErrorMessage, displayToIso, firstDayOfNextMonthIso, isoToPeriod, tod
 
 const AUDIT_TIMES = ['09:41', '09:44', '09:52', '10:03', '10:11', '10:20']
 const RECEIPT_TIMES = ['09:41', '09:48', '09:55', '10:02', '10:09', '10:16']
-
-/** Id của hộ đang ở căn có đúng mã này (không phân biệt hoa thường). */
-async function findActiveHouseholdId(apartmentCode: string): Promise<number | undefined> {
-  const code = apartmentCode.trim().toLowerCase()
-  const { items } = await householdsApi.list({ apartmentCode: code, status: 'DANG_O', pageSize: 100 })
-  return items.find((h) => h.apartmentCode.toLowerCase() === code)?.id
-}
 
 export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { user, isDemoSession } = useAuth()
@@ -633,7 +625,14 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
   )
 
   const createAccount = useCallback(
-    async (params: { fullName: string; username: string; role: UserRole; password: string; apartmentCode?: string }) => {
+    async (params: {
+      fullName: string
+      username: string
+      role: UserRole
+      password: string
+      householdId?: number
+      memberId?: number
+    }) => {
       const username = params.username.trim()
       if (!liveMode) {
         // Dữ liệu mẫu không có danh sách tài khoản để thêm vào.
@@ -641,17 +640,16 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
         flash('Chế độ demo không lưu tài khoản mới')
         return true
       }
-      const { apartmentCode, ...account } = params
+      const isResident = params.role === 'CU_DAN'
       try {
-        let householdId: number | undefined
-        if (params.role === 'CU_DAN') {
-          householdId = await findActiveHouseholdId(apartmentCode ?? '')
-          if (householdId === undefined) {
-            flash(`Không có hộ nào đang ở căn ${apartmentCode?.trim()}.`)
-            return false
-          }
-        }
-        await api.post('/users', { ...account, fullName: params.fullName.trim(), username, householdId })
+        await api.post('/users', {
+          username,
+          password: params.password,
+          role: params.role,
+          ...(isResident
+            ? { householdId: params.householdId, memberId: params.memberId }
+            : { fullName: params.fullName.trim() }),
+        })
       } catch (err) {
         flash(apiErrorMessage(err, 'Không tạo được tài khoản.'))
         return false
@@ -665,21 +663,17 @@ export const BlueMoonProvider: React.FC<{ children: ReactNode }> = ({ children }
   )
 
   const changeAccountRole = useCallback(
-    async (params: { id: number; username: string; role: UserRole; apartmentCode: string }) => {
+    async (params: { id: number; username: string; role: UserRole; householdId?: number; memberId?: number }) => {
       if (!liveMode) {
         flash('Chế độ demo không đổi được vai trò')
         return true
       }
+      const isResident = params.role === 'CU_DAN'
       try {
-        let householdId: number | undefined
-        if (params.role === 'CU_DAN') {
-          householdId = await findActiveHouseholdId(params.apartmentCode)
-          if (householdId === undefined) {
-            flash(`Không có hộ nào đang ở căn ${params.apartmentCode.trim()}.`)
-            return false
-          }
-        }
-        await api.patch(`/users/${params.id}/role`, { role: params.role, householdId })
+        await api.patch(`/users/${params.id}/role`, {
+          role: params.role,
+          ...(isResident ? { householdId: params.householdId, memberId: params.memberId } : {}),
+        })
       } catch (err) {
         flash(apiErrorMessage(err, 'Không đổi được vai trò.'))
         return false
