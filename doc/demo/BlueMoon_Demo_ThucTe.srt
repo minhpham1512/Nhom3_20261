@@ -1,0 +1,123 @@
+1
+00:00:00,150 --> 00:00:02,354
+Xin chào thầy cô và các bạn.
+
+2
+00:00:02,354 --> 00:00:11,562
+Ngay sau đây, mình sẽ chạy thử trực tiếp toàn bộ nghiệp vụ cốt lõi của hệ thống BlueMoon trên cả năm vai trò thực tế.
+
+3
+00:00:11,562 --> 00:00:15,340
+Đầu tiên, mình đăng nhập bằng tài khoản Kế toán.
+
+4
+00:00:15,340 --> 00:00:25,100
+Bảng điều khiển hiển thị ngay tình hình thu phí thực tế, tổng tiền đã thu, tỷ lệ hoàn thành và danh sách các hộ còn công nợ.
+
+5
+00:00:25,950 --> 00:00:29,283
+Bây giờ mình sẽ thực hiện nghiệp vụ thu phí.
+
+6
+00:00:29,283 --> 00:00:33,905
+Vào mục Công nợ, chọn một hộ đang còn nợ và bấm nút Thu tiền.
+
+7
+00:00:33,905 --> 00:00:38,980
+Hệ thống tự động liệt kê toàn bộ các khoản phí chưa nộp của căn hộ.
+
+8
+00:00:38,980 --> 00:00:43,450
+Mình nhập ghi chú thanh toán và bấm xác nhận lập phiếu thu.
+
+9
+00:00:43,450 --> 00:00:53,450
+Phiếu thu mới lập được lưu ngay vào cơ sở dữ liệu, hiển thị tức thì trong danh sách Phiếu thu và có thể mở xem chi tiết để in phiếu.
+
+10
+00:00:54,300 --> 00:01:01,898
+Tiếp theo, mình vào mục Đợt đóng góp để ghi nhận trực tiếp một khoản ủng hộ tự nguyện từ cư dân.
+
+11
+00:01:01,898 --> 00:01:10,288
+Chỉ cần chọn căn hộ, nhập số tiền hai trăm nghìn đồng và lưu lại, tổng quỹ đóng góp lập tức được cộng dồn.
+
+12
+00:01:10,288 --> 00:01:20,260
+Ngoài ra, trong mục Điện, nước, internet, kế toán có thể quản lý và cập nhật trực tiếp tiền thu hộ hàng tháng cho từng căn hộ.
+
+13
+00:01:21,110 --> 00:01:29,466
+Để phục vụ công tác đối soát cuối kỳ, mình chuyển sang mục Báo cáo và bấm trực tiếp Xuất Excel rồi Xuất PDF.
+
+14
+00:01:29,466 --> 00:01:37,280
+Hệ thống tự động tổng hợp dữ liệu từ máy chủ và tải về file báo cáo hoàn chỉnh ngay trên trình duyệt.
+
+15
+00:01:38,130 --> 00:01:46,493
+Tiếp theo, mình đăng xuất và đăng nhập bằng tài khoản Cán bộ cư dân để trải nghiệm nghiệp vụ quản lý cư dân.
+
+16
+00:01:46,493 --> 00:01:54,081
+Tại mục Hộ và cư dân, mình bấm Nhập Excel, chọn file danh sách nhân khẩu mới và bấm Kiểm tra file.
+
+17
+00:01:54,081 --> 00:01:58,882
+Hệ thống chạy kiểm tra hợp lệ từng dòng trước khi ghi dữ liệu.
+
+18
+00:01:58,882 --> 00:02:03,218
+Sau khi xác nhận hai dòng hợp lệ, mình bấm Nhập dữ liệu.
+
+19
+00:02:03,218 --> 00:02:11,890
+Căn hộ mới lập tức xuất hiện trong hệ thống, và mình có thể tìm kiếm rồi mở ngay hồ sơ chi tiết hộ khẩu vừa tạo.
+
+20
+00:02:12,740 --> 00:02:21,471
+Chuyển sang mục Gửi xe, mình bấm Đăng ký xe mới, chọn căn hộ, nhập biển số xe, chọn loại xe máy và lưu lại.
+
+21
+00:02:21,471 --> 00:02:27,754
+Phương tiện mới được ghi nhận ngay để tự động tính vào phí gửi xe hàng tháng.
+
+22
+00:02:27,754 --> 00:02:35,750
+Đồng thời, Cán bộ cư dân cũng có thể vào mục Báo cáo để xuất file Excel danh sách hộ và nhân khẩu.
+
+23
+00:02:36,600 --> 00:02:40,705
+Bây giờ mình đăng nhập với vai trò Trưởng Ban quản trị.
+
+24
+00:02:40,705 --> 00:02:49,139
+Ngoài việc theo dõi tổng quan và biểu đồ báo cáo thu chi, Trưởng Ban quản trị có quyền truy cập Nhật ký hệ thống.
+
+25
+00:02:49,139 --> 00:03:06,230
+Có thể thấy toàn bộ các thao tác chúng ta vừa chạy thử như lập phiếu thu, ghi nhận đóng góp, nhập Excel hộ khẩu hay đăng ký xe đều đã được hệ thống tự động ghi vết đầy đủ người thực hiện và thời gian, đảm bảo minh bạch tuyệt đối.
+
+26
+00:03:07,080 --> 00:03:09,806
+Chuyển sang tài khoản Quản trị viên.
+
+27
+00:03:09,806 --> 00:03:20,939
+Tại mục Quản lý tài khoản, mình bấm Thêm tài khoản mới, chọn vai trò Kế toán, nhập họ tên, tên đăng nhập và mật khẩu ban đầu rồi bấm Tạo tài khoản.
+
+28
+00:03:20,939 --> 00:03:30,330
+Tài khoản mới xuất hiện ngay trong danh sách, và quản trị viên có thể bật tắt công tắc khóa hoặc mở quyền đăng nhập tức thì.
+
+29
+00:03:31,180 --> 00:03:36,352
+Cuối cùng, mình đăng nhập bằng tài khoản Cư dân của căn hộ 12A05.
+
+30
+00:03:36,352 --> 00:03:54,174
+Cư dân chỉ nhìn thấy đúng dữ liệu của hộ gia đình mình, bao gồm thông tin căn hộ, thành viên, phương tiện, và trong mục Phí và phiếu thu có thể tự tra cứu chi tiết các khoản cần đóng cũng như lịch sử phiếu thu đã thanh toán.
+
+31
+00:03:54,174 --> 00:04:00,380
+Cảm ơn thầy cô và các bạn đã theo dõi phần chạy thử thực tế hệ thống BlueMoon.
