@@ -8,6 +8,7 @@ import {
   assertHouseholdActive,
   assertIdentityFree,
   checkPerson,
+  deactivateResidentAccounts,
   existingUserId,
   fieldError,
   findHousehold,
@@ -107,6 +108,12 @@ export async function createMemberEvent(
         where: { id: member.id },
         data: { trangThai: body.eventType === "CHUYEN_DI" ? "DA_CHUYEN_DI" : "DA_QUA_DOI" },
       });
+      await deactivateResidentAccounts(
+        tx,
+        { nhanKhauId: member.id },
+        actor,
+        body.eventType === "CHUYEN_DI" ? "Nhân khẩu chuyển đi" : "Nhân khẩu qua đời",
+      );
     }
     if (newHeadId !== null) {
       // Bỏ cờ chủ hộ cũ trước, đặt chủ hộ mới sau (partial unique index uq_nhan_khau_chu_ho).

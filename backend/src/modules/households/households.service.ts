@@ -123,6 +123,40 @@ export function assertHouseholdActive(row: { trangThai: string }) {
   }
 }
 
+/**
+ * Người đã rời hộ (chuyển đi, qua đời, hộ ngừng quản lý) không còn đăng nhập bằng tài khoản cư dân:
+ * vô hiệu hóa tài khoản CU_DAN khớp điều kiện và hủy mọi phiên đăng nhập của chúng. Trả về số tài khoản.
+ */
+export async function deactivateResidentAccounts(
+  tx: Tx,
+  where: Prisma.TaiKhoanWhereInput,
+  actorId: number | null,
+  reason: string,
+) {
+  const accounts = await tx.taiKhoan.findMany({
+    where: { ...where, trangThai: "ACTIVE", vaiTro: { tenVaiTro: "CU_DAN" } },
+    select: { id: true },
+  });
+  if (accounts.length === 0) return 0;
+  const ids = accounts.map((a) => a.id);
+  await tx.taiKhoan.updateMany({ where: { id: { in: ids } }, data: { trangThai: "INACTIVE" } });
+  await tx.phienDangNhap.deleteMany({ where: { taiKhoanId: { in: ids } } });
+  for (const id of ids) {
+    await recordAuditLog(
+      {
+        taiKhoanId: actorId,
+        hanhDong: "STATUS_CHANGE",
+        tenBang: "tai_khoan",
+        banGhiId: id,
+        duLieuCu: { status: "ACTIVE" },
+        duLieuMoi: { status: "INACTIVE", reason },
+      },
+      tx,
+    );
+  }
+  return ids.length;
+}
+
 /** Mã hộ khẩu HK-<mã căn>; căn từng có hộ khác thì thêm hậu tố -2, -3, ... */
 async function nextHouseholdCode(tx: Tx, apartmentCode: string) {
   const base = `HK-${apartmentCode}`;
@@ -340,6 +374,12 @@ export async function deleteHousehold(id: number, actorId: number | null) {
     const cancelledVehicleCount = await tx.$executeRaw`
       UPDATE phuong_tien SET ngay_huy = GREATEST(ngay_dang_ky, ${parseDateOnly(today())}::date)
       WHERE ho_gia_dinh_id = ${id} AND ngay_huy IS NULL`;
+    const deactivatedAccountCount = await deactivateResidentAccounts(
+      tx,
+      { hoGiaDinhId: id },
+      actor,
+      "Hộ ngừng quản lý",
+    );
     // Biến động cần người thực hiện; tài khoản dev không tồn tại thì bỏ qua phần lịch sử này.
     if (actor) {
       await tx.bienDongNhanKhau.createMany({
@@ -358,7 +398,12 @@ export async function deleteHousehold(id: number, actorId: number | null) {
         hanhDong: "DELETE",
         tenBang: "ho_gia_dinh",
         banGhiId: id,
-        duLieuCu: { status: "DANG_O", residingMemberCount: residing.length, activeVehicleCount: cancelledVehicleCount },
+        duLieuCu: {
+          status: "DANG_O",
+          residingMemberCount: residing.length,
+          activeVehicleCount: cancelledVehicleCount,
+          activeResidentAccountCount: deactivatedAccountCount,
+        },
         duLieuMoi: { status: "DA_CHUYEN_DI" },
       },
       tx,
