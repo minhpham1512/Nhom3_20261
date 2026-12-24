@@ -79,6 +79,7 @@ Nhom3_20261/
 - Muốn đổi cấu trúc CSDL thì chỉ tạo migration mới, **không sửa migration đã merge** (xem [DATABASE.md](./DATABASE.md#4-thay-đổi-cấu-trúc-csdl)).
 
 ## Tài liệu
+- [Video demo chạy thử hệ thống](./doc/demo/BlueMoon_Demo_ThucTe.mp4) ([phụ đề](./doc/demo/BlueMoon_Demo_ThucTe.srt))
 - [Thiết kế CSDL (DATABASE.md)](./DATABASE.md)
 - [Đặc tả API (doc/swagger.yaml)](./doc/swagger.yaml): xem dạng trang tài liệu bằng một trong hai cách:
   - Cài extension OpenAPI/Swagger cho VS Code (ví dụ *OpenAPI (Swagger) Editor*), mở `swagger.yaml` rồi bật chế độ preview.
