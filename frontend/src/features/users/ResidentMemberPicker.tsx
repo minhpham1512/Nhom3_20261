@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import type { Household, Member } from '@shared'
 import { HINT_CLASS, INPUT_CLASS, LABEL_CLASS } from '../../components/formStyles'
 import { householdsApi } from '../households/householdsApi'
+import { isoToDisplay } from '../bluemoon/liveData'
 import { useBlueMoon } from '../bluemoon/useBlueMoon'
 
 export interface PickedResident {
@@ -67,8 +68,9 @@ export const ResidentMemberPicker: React.FC<ResidentMemberPickerProps> = ({
 
   // Tải danh sách nhân khẩu đang cư trú của hộ đã chọn (khi liveMode)
   useEffect(() => {
+    // Xóa danh sách của hộ trước, để tải lỗi thì không còn chọn nhầm người của hộ đó
+    setLiveMembers([])
     if (!liveMode || householdId === null) {
-      setLiveMembers([])
       setMembersError(null)
       return
     }
@@ -112,7 +114,8 @@ export const ResidentMemberPicker: React.FC<ResidentMemberPickerProps> = ({
       return liveMembers.map((m) => ({
         id: m.id,
         fullName: m.fullName,
-        label: `${m.fullName} (${m.relationshipToHead})`,
+        // Kèm ngày sinh để phân biệt người trùng tên trong hộ
+        label: `${m.fullName} (${m.relationshipToHead}, sinh ${isoToDisplay(m.dateOfBirth)})`,
       }))
     }
     const found = demoHouseholds.find((h) => h.id === householdId)
@@ -121,7 +124,7 @@ export const ResidentMemberPicker: React.FC<ResidentMemberPickerProps> = ({
       .map((m) => ({
         id: m.id,
         fullName: m.fullName,
-        label: `${m.fullName} (${m.relationshipToHead})`,
+        label: `${m.fullName} (${m.relationshipToHead}, sinh ${m.dateOfBirth})`,
       }))
   }, [liveMode, liveMembers, demoHouseholds, householdId])
 
@@ -180,9 +183,11 @@ export const ResidentMemberPicker: React.FC<ResidentMemberPickerProps> = ({
               ? '— Hãy chọn căn hộ trước —'
               : loadingMembers
                 ? 'Đang tải nhân khẩu…'
-                : memberOptions.length === 0
-                  ? '— Hộ chưa có nhân khẩu đang cư trú —'
-                  : '— Chọn nhân khẩu đại diện —'}
+                : membersError
+                  ? '— Không tải được nhân khẩu —'
+                  : memberOptions.length === 0
+                    ? '— Hộ chưa có nhân khẩu đang cư trú —'
+                    : '— Chọn nhân khẩu đại diện —'}
           </option>
           {memberOptions.map((m) => (
             <option key={m.id} value={m.id}>
