@@ -68,7 +68,7 @@ export const ChangeRoleDrawer: React.FC<{ account: ComputedAccountRow; onClose: 
           />
         )}
         <p className={`m-0 ${HINT_CLASS}`}>
-          {pickedMember && isResident ? pickedMember.fullName : account.fullName} sẽ bị đăng xuất ngay và dùng quyền mới ở lần đăng nhập sau.
+          Người đang dùng tài khoản {account.username} sẽ bị đăng xuất ngay và dùng quyền mới ở lần đăng nhập sau.
         </p>
       </div>
       <DrawerFooter
