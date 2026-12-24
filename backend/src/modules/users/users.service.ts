@@ -42,8 +42,30 @@ async function countActiveAdmins(tx: Prisma.TransactionClient | typeof prisma = 
   });
 }
 
-/** Hộ gắn với tài khoản CU_DAN phải đang ở và nhân khẩu phải thực sự thuộc hộ đó (còn cư trú). */
-async function resolveResidentLink(householdId: number | undefined, memberId: number | undefined) {
+const memberHasAccount = () =>
+  new AppError(409, "MEMBER_ALREADY_HAS_ACCOUNT", "Nhân khẩu này đã có tài khoản cư dân.");
+
+/** Hai request cùng gắn một nhân khẩu vượt qua bước kiểm tra trước: đổi lỗi trùng khóa thành mã lỗi của swagger. */
+function mapMemberAccountViolation(err: unknown): never {
+  const e = err as { code?: string; meta?: unknown; message?: string };
+  if (e?.code === "P2002") {
+    const detail = `${JSON.stringify(e.meta ?? {})} ${e.message ?? ""}`;
+    if (detail.includes("uq_tai_khoan_nhan_khau") || detail.includes("nhan_khau_id") || detail.includes("nhanKhauId")) {
+      throw memberHasAccount();
+    }
+  }
+  throw err;
+}
+
+/**
+ * Hộ gắn với tài khoản CU_DAN phải đang ở, nhân khẩu phải thực sự thuộc hộ đó (còn cư trú)
+ * và chưa có tài khoản khác (exceptAccountId: tài khoản đang được sửa).
+ */
+async function resolveResidentLink(
+  householdId: number | undefined,
+  memberId: number | undefined,
+  exceptAccountId?: number,
+) {
   if (householdId === undefined || memberId === undefined) return null;
 
   const household = await prisma.hoGiaDinh.findUnique({
@@ -75,6 +97,12 @@ async function resolveResidentLink(householdId: number | undefined, memberId: nu
       ],
     });
   }
+
+  const linked = await prisma.taiKhoan.findFirst({
+    where: { nhanKhauId: member.id, ...(exceptAccountId !== undefined ? { id: { not: exceptAccountId } } : {}) },
+    select: { id: true },
+  });
+  if (linked) throw memberHasAccount();
 
   return { householdId: household.id, memberId: member.id, fullName: member.hoTen };
 }
@@ -174,7 +202,7 @@ export async function createUser(body: z.infer<typeof userCreateBody>, actorId: 
     );
 
     return row;
-  });
+  }).catch(mapMemberAccountViolation);
 
   return toUser(created);
 }
@@ -208,7 +236,7 @@ export async function updateUserRole(
     });
   }
 
-  const resident = await resolveResidentLink(body.householdId, body.memberId);
+  const resident = await resolveResidentLink(body.householdId, body.memberId, userId);
 
   const isDemotingActiveAdmin =
     target.vaiTro.tenVaiTro === "ADMIN" && target.trangThai === "ACTIVE" && nextRole !== "ADMIN";
@@ -259,7 +287,7 @@ export async function updateUserRole(
     );
 
     return row;
-  });
+  }).catch(mapMemberAccountViolation);
 
   // Xóa ngay mọi phiên đăng nhập của tài khoản để vai trò mới có hiệu lực tức thời
   await deleteAllUserSessions(userId);

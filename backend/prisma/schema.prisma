@@ -35,7 +35,8 @@ model TaiKhoan {
   vaiTroId           Int                @map("vai_tro_id")
   // Chỉ có giá trị với vai trò CU_DAN: hộ và nhân khẩu thật mà tài khoản đại diện
   hoGiaDinhId        Int?               @map("ho_gia_dinh_id")
-  nhanKhauId         Int?               @map("nhan_khau_id")
+  // Partial unique: mỗi nhân khẩu tối đa 1 tài khoản; tài khoản nhân viên để NULL.
+  nhanKhauId         Int?               @unique(map: "uq_tai_khoan_nhan_khau", where: raw("(nhan_khau_id IS NOT NULL)")) @map("nhan_khau_id")
   trangThai          String             @default("ACTIVE") @map("trang_thai") @db.VarChar(20)
   buocDoiMatKhau     Boolean            @default(false) @map("buoc_doi_mat_khau")
   soLanSaiMatKhau    Int                @default(0) @map("so_lan_sai_mat_khau")
@@ -51,7 +52,6 @@ model TaiKhoan {
   nhanKhau           NhanKhau?          @relation(fields: [nhanKhauId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([hoGiaDinhId], map: "idx_tai_khoan_ho")
-  @@index([nhanKhauId], map: "idx_tai_khoan_nhan_khau")
   @@map("tai_khoan")
 }
 

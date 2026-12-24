@@ -68,8 +68,9 @@ export interface paths {
          * @description US01. Chỉ Admin được tạo tài khoản. Tên đăng nhập phải duy nhất;
          *     mật khẩu tối thiểu 8 ký tự, có cả chữ và số. Mật khẩu phải được băm
          *     trước khi lưu, không trả mật khẩu hoặc giá trị hash trong response.
-         *     Tài khoản `CU_DAN` bắt buộc có `householdId` của một hộ đang ở; vai trò khác không được gửi
-         *     trường này (400).
+         *     Tài khoản `CU_DAN` bắt buộc có `householdId` của một hộ đang ở và `memberId` của một nhân khẩu
+         *     đang cư trú thuộc hộ đó (họ tên tài khoản tự lấy theo nhân khẩu); vai trò khác không được gửi
+         *     hai trường này (400). Mỗi nhân khẩu có tối đa 1 tài khoản (409 MEMBER_ALREADY_HAS_ACCOUNT).
          */
         post: operations["createUser"];
         delete?: never;
@@ -120,7 +121,9 @@ export interface paths {
          * @description US05. Mọi phiên của tài khoản bị xóa ngay, người dùng phải đăng nhập lại và vai trò mới
          *     được áp dụng từ phiên mới; API phải kiểm tra quyền ở backend. Admin không được tự đổi vai
          *     trò của chính mình và không được hạ quyền Admin cuối cùng (409).
-         *     Chuyển sang `CU_DAN` phải kèm `householdId`; chuyển sang vai trò khác thì bỏ gắn hộ.
+         *     Chuyển sang `CU_DAN` phải kèm `householdId` và `memberId` của nhân khẩu đang cư trú thuộc hộ đó
+         *     (họ tên tài khoản tự đồng bộ theo nhân khẩu); chuyển sang vai trò khác thì bỏ gắn hộ và nhân khẩu.
+         *     Nhân khẩu đã gắn với tài khoản khác thì trả 409 MEMBER_ALREADY_HAS_ACCOUNT.
          */
         patch: operations["updateUserRole"];
         trace?: never;
@@ -359,6 +362,7 @@ export interface paths {
          *     Không xóa nếu còn công nợ. Để bảo toàn lịch sử, triển khai dùng xóa mềm
          *     (chuyển status sang DA_CHUYEN_DI) thay vì xóa vật lý dữ liệu liên quan.
          *     US28. Xe đang gửi của hộ được tự động hủy gửi, để biển số đăng ký lại được ở hộ khác.
+         *     Các tài khoản cư dân gắn với hộ bị vô hiệu hóa và mọi phiên đăng nhập của chúng bị hủy.
          */
         delete: operations["deleteHousehold"];
         options?: never;
@@ -452,7 +456,8 @@ export interface paths {
          *     Biến động SINH_MOI và CHUYEN_DEN của người chưa có hồ sơ được ghi qua `registrationEvent`
          *     khi thêm nhân khẩu (POST /api/households/{householdId}/members).
          *     Bản ghi phải có ngày biến động, loại biến động, ghi chú và người ghi nhận.
-         *     Sự kiện cập nhật `status` của nhân khẩu: CHUYEN_DI → DA_CHUYEN_DI, QUA_DOI → DA_QUA_DOI.
+         *     Sự kiện cập nhật `status` của nhân khẩu: CHUYEN_DI → DA_CHUYEN_DI, QUA_DOI → DA_QUA_DOI;
+         *     tài khoản cư dân của nhân khẩu đó (nếu có) bị vô hiệu hóa và mọi phiên đăng nhập bị hủy.
          *     Khi chủ hộ chuyển đi, qua đời hoặc đổi chủ hộ, bắt buộc `newHeadMemberId` là nhân khẩu đang
          *     THUONG_TRU cùng hộ; thiếu hoặc không hợp lệ trả 409 HEAD_REPLACEMENT_REQUIRED.
          */
@@ -2197,7 +2202,7 @@ export interface operations {
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description Tên đăng nhập đã tồn tại (code USERNAME_EXISTS). */
+            /** @description Tên đăng nhập đã tồn tại (code USERNAME_EXISTS) hoặc nhân khẩu đã có tài khoản cư dân (code MEMBER_ALREADY_HAS_ACCOUNT). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2267,7 +2272,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Tự đổi vai trò của mình hoặc hạ quyền Admin cuối cùng (code SELF_MODIFICATION_NOT_ALLOWED hoặc LAST_ADMIN_PROTECTED). */
+            /** @description Tự đổi vai trò của mình, hạ quyền Admin cuối cùng hoặc nhân khẩu đã có tài khoản cư dân khác (code SELF_MODIFICATION_NOT_ALLOWED, LAST_ADMIN_PROTECTED hoặc MEMBER_ALREADY_HAS_ACCOUNT). */
             409: {
                 headers: {
                     [name: string]: unknown;
