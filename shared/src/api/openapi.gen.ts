@@ -1251,6 +1251,8 @@ export interface components {
             role: components["schemas"]["UserRole"];
             /** @description Hộ mà tài khoản CU_DAN được xem; null với vai trò khác. */
             householdId?: components["schemas"]["Id"] | null;
+            /** @description Nhân khẩu trong hộ mà tài khoản CU_DAN đại diện; null với vai trò khác. */
+            memberId?: components["schemas"]["Id"] | null;
             /** @description Mã căn của hộ ở trên. */
             apartmentCode?: string | null;
             status: components["schemas"]["UserStatus"];
@@ -1268,7 +1270,8 @@ export interface components {
             createdAt: string;
         };
         UserCreateRequest: {
-            fullName: string;
+            /** @description Bắt buộc với các vai trò nhân viên; với `role = CU_DAN` họ tên được lấy tự động theo nhân khẩu đã chọn. */
+            fullName?: string;
             username: string;
             /**
              * Format: password
@@ -1278,6 +1281,8 @@ export interface components {
             role: components["schemas"]["UserRole"];
             /** @description Bắt buộc khi `role = CU_DAN`, không gửi với vai trò khác. */
             householdId?: components["schemas"]["Id"];
+            /** @description Bắt buộc khi `role = CU_DAN` (nhân khẩu đang cư trú thuộc `householdId`), không gửi với vai trò khác. */
+            memberId?: components["schemas"]["Id"];
             phone?: string;
             /** Format: email */
             email?: string;
@@ -2243,6 +2248,8 @@ export interface operations {
                     role: components["schemas"]["UserRole"];
                     /** @description Bắt buộc khi `role = CU_DAN`, không gửi với vai trò khác. */
                     householdId?: components["schemas"]["Id"];
+                    /** @description Bắt buộc khi `role = CU_DAN` (nhân khẩu đang cư trú thuộc `householdId`), không gửi với vai trò khác. */
+                    memberId?: components["schemas"]["Id"];
                 };
             };
         };

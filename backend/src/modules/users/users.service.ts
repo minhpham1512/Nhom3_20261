@@ -42,18 +42,41 @@ async function countActiveAdmins(tx: Prisma.TransactionClient | typeof prisma = 
   });
 }
 
-/** Hộ gắn với tài khoản CU_DAN phải đang ở. */
-async function assertActiveHousehold(householdId: number | undefined) {
-  if (householdId === undefined) return;
+/** Hộ gắn với tài khoản CU_DAN phải đang ở và nhân khẩu phải thực sự thuộc hộ đó (còn cư trú). */
+async function resolveResidentLink(householdId: number | undefined, memberId: number | undefined) {
+  if (householdId === undefined || memberId === undefined) return null;
+
   const household = await prisma.hoGiaDinh.findUnique({
     where: { id: householdId },
-    select: { trangThai: true },
+    select: { id: true, trangThai: true },
   });
   if (household?.trangThai !== "DANG_O") {
     throw new AppError(400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", {
       fields: [{ field: "householdId", message: "Hộ không tồn tại hoặc đã chuyển đi." }],
     });
   }
+
+  const member = await prisma.nhanKhau.findUnique({
+    where: { id: memberId },
+    select: { id: true, hoGiaDinhId: true, hoTen: true, trangThai: true },
+  });
+  const memberActive =
+    member !== null &&
+    member.hoGiaDinhId === householdId &&
+    member.trangThai !== "DA_CHUYEN_DI" &&
+    member.trangThai !== "DA_QUA_DOI";
+  if (!memberActive) {
+    throw new AppError(400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", {
+      fields: [
+        {
+          field: "memberId",
+          message: "Nhân khẩu không thuộc hộ này hoặc không còn cư trú tại hộ.",
+        },
+      ],
+    });
+  }
+
+  return { householdId: household.id, memberId: member.id, fullName: member.hoTen };
 }
 
 export async function listUsers(q: z.infer<typeof listUsersQuery>) {
@@ -108,22 +131,24 @@ export async function createUser(body: z.infer<typeof userCreateBody>, actorId: 
     });
   }
 
-  await assertActiveHousehold(body.householdId);
+  const resident = await resolveResidentLink(body.householdId, body.memberId);
 
   const hash = await bcrypt.hash(body.password, BCRYPT_ROUNDS);
   const phone = body.phone && body.phone.length > 0 ? body.phone : null;
   const email = body.email && body.email.length > 0 ? body.email : null;
+  const hoTen = resident ? resident.fullName : body.fullName!;
 
   const created = await prisma.$transaction(async (tx) => {
     const row = await tx.taiKhoan.create({
       data: {
         tenDangNhap: body.username,
         matKhauHash: hash,
-        hoTen: body.fullName,
+        hoTen,
         soDienThoai: phone,
         email,
         vaiTroId: roleRow.id,
-        hoGiaDinhId: body.householdId ?? null,
+        hoGiaDinhId: resident?.householdId ?? null,
+        nhanKhauId: resident?.memberId ?? null,
         trangThai: "ACTIVE",
         buocDoiMatKhau: true,
       },
@@ -141,6 +166,7 @@ export async function createUser(body: z.infer<typeof userCreateBody>, actorId: 
           fullName: row.hoTen,
           role: row.vaiTro.tenVaiTro,
           householdId: row.hoGiaDinhId,
+          memberId: row.nhanKhauId,
           status: row.trangThai,
         },
       },
@@ -182,7 +208,7 @@ export async function updateUserRole(
     });
   }
 
-  await assertActiveHousehold(body.householdId);
+  const resident = await resolveResidentLink(body.householdId, body.memberId);
 
   const isDemotingActiveAdmin =
     target.vaiTro.tenVaiTro === "ADMIN" && target.trangThai === "ACTIVE" && nextRole !== "ADMIN";
@@ -200,7 +226,13 @@ export async function updateUserRole(
   const updated = await prisma.$transaction(async (tx) => {
     const row = await tx.taiKhoan.update({
       where: { id: userId },
-      data: { vaiTroId: nextRoleRow.id, hoGiaDinhId: body.householdId ?? null },
+      data: {
+        vaiTroId: nextRoleRow.id,
+        hoGiaDinhId: resident?.householdId ?? null,
+        nhanKhauId: resident?.memberId ?? null,
+        // Khi gắn sang nhân khẩu cư dân, đồng bộ họ tên tài khoản theo nhân khẩu đó
+        ...(resident ? { hoTen: resident.fullName } : {}),
+      },
       include: accountInclude,
     });
 
@@ -210,8 +242,18 @@ export async function updateUserRole(
         hanhDong: "UPDATE",
         tenBang: "tai_khoan",
         banGhiId: userId,
-        duLieuCu: { role: target.vaiTro.tenVaiTro, householdId: target.hoGiaDinhId },
-        duLieuMoi: { role: row.vaiTro.tenVaiTro, householdId: row.hoGiaDinhId },
+        duLieuCu: {
+          role: target.vaiTro.tenVaiTro,
+          householdId: target.hoGiaDinhId,
+          memberId: target.nhanKhauId,
+          fullName: target.hoTen,
+        },
+        duLieuMoi: {
+          role: row.vaiTro.tenVaiTro,
+          householdId: row.hoGiaDinhId,
+          memberId: row.nhanKhauId,
+          fullName: row.hoTen,
+        },
       },
       tx,
     );

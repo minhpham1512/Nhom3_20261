@@ -171,15 +171,17 @@ export interface BlueMoonContextValue {
     username: string
     role: UserRole
     password: string
-    /** Mã căn hộ, bắt buộc với vai trò CU_DAN. */
-    apartmentCode?: string
+    /** Hộ và nhân khẩu thật trong hộ, bắt buộc với vai trò CU_DAN. */
+    householdId?: number
+    memberId?: number
   }) => Promise<boolean>
   /** true nếu đã đổi, false nếu lỗi (đã báo). */
   changeAccountRole: (params: {
     id: number
     username: string
     role: UserRole
-    apartmentCode: string
+    householdId?: number
+    memberId?: number
   }) => Promise<boolean>
   isAccountEnabled: (username: string) => boolean
 }

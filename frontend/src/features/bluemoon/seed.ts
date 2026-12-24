@@ -83,7 +83,9 @@ export interface SeedAccount {
   lockedUntil: string | null
   lastLogin: string
   mustChangePassword: boolean
-  /** Căn hộ gắn với tài khoản cư dân. */
+  /** Căn hộ, hộ và nhân khẩu gắn với tài khoản cư dân. */
+  householdId?: number | null
+  memberId?: number | null
   apartmentCode?: string | null
 }
 
