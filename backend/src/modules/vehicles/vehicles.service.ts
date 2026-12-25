@@ -5,7 +5,7 @@ import { recordAuditLog } from "../../lib/audit.js";
 import { AppError, notFound } from "../../lib/errors.js";
 import { parseDateOnly, today, toDateOnly } from "../../lib/dates.js";
 import { existingUserId, fieldError } from "../households/households.service.js";
-import type { listVehiclesQuery, vehicleCancelBody, vehicleCreateBody, VehicleType } from "./vehicles.schema.js";
+import { normalizePlate, type listVehiclesQuery, type vehicleCancelBody, type vehicleCreateBody, type VehicleType } from "./vehicles.schema.js";
 
 /* ---------- Chuyển dòng DB thành dạng API (doc/swagger.yaml) ---------- */
 
@@ -43,12 +43,23 @@ function mapPlateViolation(err: unknown): never {
 
 /* ---------- Tra cứu ---------- */
 
+/** Khớp một phần biển số (đã chuẩn hóa) hoặc một phần mã căn hộ. */
+function matchPlateOrApartment(search: string): Prisma.PhuongTienWhereInput[] {
+  const plate = normalizePlate(search);
+  return [
+    { hoGiaDinh: { canHo: { maCanHo: { contains: search, mode: "insensitive" } } } },
+    // Chuỗi chỉ gồm dấu ("-", ".") chuẩn hóa thành rỗng, sẽ khớp mọi xe nếu không bỏ qua
+    ...(plate ? [{ bienSo: { contains: plate } }] : []),
+  ];
+}
+
 export async function listVehicles(q: z.infer<typeof listVehiclesQuery>) {
   const where: Prisma.PhuongTienWhereInput = {
     ...(q.householdId ? { hoGiaDinhId: q.householdId } : {}),
     ...(q.active === undefined ? {} : q.active ? { ngayHuy: null } : { ngayHuy: { not: null } }),
     ...(q.vehicleType ? { loaiXe: q.vehicleType } : {}),
     ...(q.plateNumber ? { bienSo: { contains: q.plateNumber } } : {}),
+    ...(q.search ? { OR: matchPlateOrApartment(q.search) } : {}),
   };
   const [total, rows] = await Promise.all([
     prisma.phuongTien.count({ where }),

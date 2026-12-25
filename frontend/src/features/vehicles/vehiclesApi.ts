@@ -13,7 +13,7 @@ export const vehiclesApi = {
   list: (params: {
     active?: boolean
     vehicleType?: VehicleType
-    plateNumber?: string
+    search?: string
     page?: number
     pageSize?: number
   }) => api.get<VehicleListResponse>('/vehicles', { params }).then((r) => r.data),

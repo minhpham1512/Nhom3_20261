@@ -1876,6 +1876,12 @@ paths:
         description: Tìm theo một phần biển số; không phân biệt hoa thường, dấu cách, dấu chấm, gạch ngang.
         schema:
           type: string
+      - name: search
+        in: query
+        description: Tìm theo một phần biển số hoặc một phần mã căn hộ; không phân biệt hoa thường.
+        schema:
+          type: string
+          maxLength: 50
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
       responses:
