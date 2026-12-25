@@ -3471,6 +3471,8 @@ export interface operations {
                 vehicleType?: components["schemas"]["VehicleType"];
                 /** @description Tìm theo một phần biển số; không phân biệt hoa thường, dấu cách, dấu chấm, gạch ngang. */
                 plateNumber?: string;
+                /** @description Tìm theo một phần biển số hoặc một phần mã căn hộ; không phân biệt hoa thường. */
+                search?: string;
                 /** @description Trang bắt đầu từ 1. */
                 page?: components["parameters"]["Page"];
                 pageSize?: components["parameters"]["PageSize"];

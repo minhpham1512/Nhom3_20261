@@ -25,8 +25,8 @@ export const VehiclesPage: React.FC = () => {
 
   const [filter, setFilter] = useState<ActiveFilter>('ACTIVE')
   const [type, setType] = useState<VehicleType | ''>('')
-  const [plate, setPlate] = useState('')
-  const deferredPlate = useDeferredValue(plate)
+  const [search, setSearch] = useState('')
+  const deferredSearch = useDeferredValue(search)
   const [page, setPage] = useState(1)
   const [registering, setRegistering] = useState(false)
   const [cancelling, setCancelling] = useState<Vehicle | null>(null)
@@ -34,7 +34,7 @@ export const VehiclesPage: React.FC = () => {
   const params = {
     active: filter === 'ALL' ? undefined : filter === 'ACTIVE',
     vehicleType: type || undefined,
-    plateNumber: deferredPlate.trim() || undefined,
+    search: deferredSearch.trim() || undefined,
     page,
     pageSize: PAGE_SIZE,
   }
@@ -83,10 +83,10 @@ export const VehiclesPage: React.FC = () => {
               ))}
             </select>
             <SearchInput
-              ariaLabel="Tìm biển số"
-              value={plate}
-              onChange={(v) => changeFilter(() => setPlate(v))}
-              placeholder="Tìm biển số…"
+              ariaLabel="Tìm biển số hoặc căn"
+              value={search}
+              onChange={(v) => changeFilter(() => setSearch(v))}
+              placeholder="Tìm biển số, căn…"
             />
           </div>
         </div>
