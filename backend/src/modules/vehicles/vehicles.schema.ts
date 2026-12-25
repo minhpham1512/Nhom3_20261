@@ -25,6 +25,8 @@ export const listVehiclesQuery = z.object({
   vehicleType: vehicleType.optional(),
   // Tìm theo một phần biển số (cũng được chuẩn hóa)
   plateNumber: z.string().transform(normalizePlate).optional(),
+  // Ô tìm chung: một phần biển số hoặc một phần mã căn hộ
+  search: z.string().trim().max(50).optional(),
   ...pageQuery,
 });
 

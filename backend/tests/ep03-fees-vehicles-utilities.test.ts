@@ -163,6 +163,8 @@ describe("EP03 - Quản lý phương tiện (vehicles.schema)", () => {
     assert.equal(vehicleCancelBody.safeParse({}).success, true);
     assert.equal(vehicleCancelBody.safeParse({ cancelledAt: "2026-11-30" }).success, true);
 
+    assert.equal(listVehiclesQuery.parse({ search: " 12a05 " }).search, "12a05");
+    assert.equal(listVehiclesQuery.safeParse({ search: "x".repeat(51) }).success, false);
     const q = listVehiclesQuery.parse({ active: "true", plateNumber: "30f-99" });
     assert.equal(q.active, true);
     assert.equal(q.plateNumber, "30F99");
